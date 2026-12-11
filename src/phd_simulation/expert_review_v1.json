@@ -1,0 +1,22 @@
+{
+  "study_version": "expert-review-v1",
+  "dataset_version": "crossed-routing-v1",
+  "review_budget": 0.25,
+  "bootstrap_repetitions": 2000,
+  "expert_noise_sd": [0.0, 5.0, 10.0, 20.0],
+  "threshold_stress": {
+    "urgency_center": 68.0,
+    "prediction_scale": 0.1,
+    "prediction_noise_sd": 5.0,
+    "uncertainty_cap": 0.55
+  },
+  "primary_balanced_accuracy_min_gain": 0.01,
+  "reward_weights": {
+    "risk": 3.0,
+    "downtime": 1.0,
+    "cost": 0.8,
+    "unnecessary_maintenance": 1.0,
+    "human_review": 0.15,
+    "failure": 45.0
+  }
+}
