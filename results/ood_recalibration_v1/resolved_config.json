@@ -1,0 +1,15 @@
+{
+  "study_version": "ood-recalibration-v1",
+  "dataset_version": "crossed-routing-v1",
+  "nominal_coverage": 0.9,
+  "ood_power_bias_w": [
+    250,
+    500,
+    750
+  ],
+  "gate_id_cases_per_risk": 15,
+  "gate_quantile": 0.95,
+  "bootstrap_repetitions": 2000,
+  "width_limit": 30.0,
+  "risk_action_threshold": 70.0
+}

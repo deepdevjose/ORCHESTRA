@@ -1,0 +1,92 @@
+{
+  "11": {
+    "gate": {
+      "mean": 1861.1454915993322,
+      "scale": 88.80497738752042,
+      "threshold": 2.288713429211655
+    },
+    "original": 3.4088834569890367,
+    "pooled_case": 4.111074983635376,
+    "pooled_residual_cases": 90,
+    "calibration_gate_cases": 30,
+    "residual_id_cases": 30,
+    "residual_ood_cases": 60,
+    "max_calibration_score": 10.63284063365238,
+    "gated_radius_0": 4.111074983635376,
+    "gated_cases_0": 33,
+    "gated_radius_1": 4.254116334681527,
+    "gated_cases_1": 57
+  },
+  "22": {
+    "gate": {
+      "mean": 1859.9641820481684,
+      "scale": 89.49484915995883,
+      "threshold": 1.7072120338965977
+    },
+    "original": 3.765919523901292,
+    "pooled_case": 4.051482071462054,
+    "pooled_residual_cases": 90,
+    "calibration_gate_cases": 30,
+    "residual_id_cases": 30,
+    "residual_ood_cases": 60,
+    "max_calibration_score": 9.899574787779514,
+    "gated_radius_0": 4.2994875770954195,
+    "gated_cases_0": 30,
+    "gated_radius_1": 3.951746702952093,
+    "gated_cases_1": 60
+  },
+  "33": {
+    "gate": {
+      "mean": 1857.4399683725048,
+      "scale": 86.09095477632428,
+      "threshold": 1.4951568411530038
+    },
+    "original": 3.510970865038169,
+    "pooled_case": 4.149356752493057,
+    "pooled_residual_cases": 90,
+    "calibration_gate_cases": 30,
+    "residual_id_cases": 30,
+    "residual_ood_cases": 60,
+    "max_calibration_score": 11.209040676951288,
+    "gated_radius_0": 4.002505079731833,
+    "gated_cases_0": 24,
+    "gated_radius_1": 4.156709486622802,
+    "gated_cases_1": 66
+  },
+  "44": {
+    "gate": {
+      "mean": 1879.06293944672,
+      "scale": 81.74134664902391,
+      "threshold": 2.179855709710025
+    },
+    "original": 3.2154434339769673,
+    "pooled_case": 4.351823378729023,
+    "pooled_residual_cases": 90,
+    "calibration_gate_cases": 30,
+    "residual_id_cases": 30,
+    "residual_ood_cases": 60,
+    "max_calibration_score": 10.856986873372476,
+    "gated_radius_0": 3.7971522414488703,
+    "gated_cases_0": 31,
+    "gated_radius_1": 4.508042783824038,
+    "gated_cases_1": 59
+  },
+  "55": {
+    "gate": {
+      "mean": 1858.0226862143857,
+      "scale": 96.62304443997482,
+      "threshold": 1.6374122248855714
+    },
+    "original": 3.276813235424212,
+    "pooled_case": 3.825586565058913,
+    "pooled_residual_cases": 90,
+    "calibration_gate_cases": 30,
+    "residual_id_cases": 30,
+    "residual_ood_cases": 60,
+    "max_calibration_score": 9.311378338847648,
+    "gated_radius_0": 3.5740234314116677,
+    "gated_cases_0": 30,
+    "gated_radius_1": 3.9647986308334033,
+    "gated_cases_1": 60
+  }
+}

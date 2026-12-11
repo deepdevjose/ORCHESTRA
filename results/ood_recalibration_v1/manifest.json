@@ -1,0 +1,155 @@
+{
+  "study_version": "ood-recalibration-v1",
+  "input_sha256": {
+    "crossed-routing-v1.csv": "ca44ff092b1e8c7979f37bed1e59f0a48c96d19bcbcb42a97424594845f443ee",
+    "split_manifest.csv": "7bbf65e5d6c15df00dc1912205bdb7c986b50f304c71261116aa682ea6d29b8c",
+    "resolved_config.json": "9781dbd5b5fea653fe65c00ce37a5b55dae1ef2ffc2fdc4fb2c5e3848b1af7ab"
+  },
+  "test_cases": 1200,
+  "seeds": [
+    "11",
+    "22",
+    "33",
+    "44",
+    "55"
+  ],
+  "coverage_target_met_in_all_severity_risk_groups": true,
+  "mean_width_limit_met_in_all_severity_risk_groups": true,
+  "frozen_parameters": {
+    "11": {
+      "gate": {
+        "mean": 1861.1454915993322,
+        "scale": 88.80497738752042,
+        "threshold": 2.288713429211655
+      },
+      "original": 3.4088834569890367,
+      "pooled_case": 4.111074983635376,
+      "pooled_residual_cases": 90,
+      "calibration_gate_cases": 30,
+      "residual_id_cases": 30,
+      "residual_ood_cases": 60,
+      "max_calibration_score": 10.63284063365238,
+      "gated_radius_0": 4.111074983635376,
+      "gated_cases_0": 33,
+      "gated_radius_1": 4.254116334681527,
+      "gated_cases_1": 57
+    },
+    "22": {
+      "gate": {
+        "mean": 1859.9641820481684,
+        "scale": 89.49484915995883,
+        "threshold": 1.7072120338965977
+      },
+      "original": 3.765919523901292,
+      "pooled_case": 4.051482071462054,
+      "pooled_residual_cases": 90,
+      "calibration_gate_cases": 30,
+      "residual_id_cases": 30,
+      "residual_ood_cases": 60,
+      "max_calibration_score": 9.899574787779514,
+      "gated_radius_0": 4.2994875770954195,
+      "gated_cases_0": 30,
+      "gated_radius_1": 3.951746702952093,
+      "gated_cases_1": 60
+    },
+    "33": {
+      "gate": {
+        "mean": 1857.4399683725048,
+        "scale": 86.09095477632428,
+        "threshold": 1.4951568411530038
+      },
+      "original": 3.510970865038169,
+      "pooled_case": 4.149356752493057,
+      "pooled_residual_cases": 90,
+      "calibration_gate_cases": 30,
+      "residual_id_cases": 30,
+      "residual_ood_cases": 60,
+      "max_calibration_score": 11.209040676951288,
+      "gated_radius_0": 4.002505079731833,
+      "gated_cases_0": 24,
+      "gated_radius_1": 4.156709486622802,
+      "gated_cases_1": 66
+    },
+    "44": {
+      "gate": {
+        "mean": 1879.06293944672,
+        "scale": 81.74134664902391,
+        "threshold": 2.179855709710025
+      },
+      "original": 3.2154434339769673,
+      "pooled_case": 4.351823378729023,
+      "pooled_residual_cases": 90,
+      "calibration_gate_cases": 30,
+      "residual_id_cases": 30,
+      "residual_ood_cases": 60,
+      "max_calibration_score": 10.856986873372476,
+      "gated_radius_0": 3.7971522414488703,
+      "gated_cases_0": 31,
+      "gated_radius_1": 4.508042783824038,
+      "gated_cases_1": 59
+    },
+    "55": {
+      "gate": {
+        "mean": 1858.0226862143857,
+        "scale": 96.62304443997482,
+        "threshold": 1.6374122248855714
+      },
+      "original": 3.276813235424212,
+      "pooled_case": 3.825586565058913,
+      "pooled_residual_cases": 90,
+      "calibration_gate_cases": 30,
+      "residual_id_cases": 30,
+      "residual_ood_cases": 60,
+      "max_calibration_score": 9.311378338847648,
+      "gated_radius_0": 3.5740234314116677,
+      "gated_cases_0": 30,
+      "gated_radius_1": 3.9647986308334033,
+      "gated_cases_1": 60
+    }
+  },
+  "python": "3.12.16",
+  "packages": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "matplotlib": "3.11.2",
+    "scikit-learn": "1.10.0",
+    "xgboost": "3.4.1"
+  },
+  "base_commit": "88c08d367e43dbb6d361103b9f2767be8446c164",
+  "source_sha256": {
+    "src/phd_simulation/__init__.py": "8344313ba883fdbbea62731f5c59973912b57eee36815866bac382d92f91ad52",
+    "src/phd_simulation/audit.py": "f84abde372ff3138f47cc0b380fe5ec5a57759f314de141052d35592e1d030a6",
+    "src/phd_simulation/config.py": "cecde2e13158c50cc34678ca2060607df159b6334c262bdb154ed63262262225",
+    "src/phd_simulation/crossed_design.py": "60b4078b8829922035d6f475690a9142c7599137ffe4cc7b4a521ef4ede34acd",
+    "src/phd_simulation/crossed_routing.py": "cc5bda97adffa35b25a12f6c3c284503ced137229639abecc250e19b55939714",
+    "src/phd_simulation/environment.py": "5cac72448cef217448497e13ef6d4912b8d97d0814dd02d9124bd7f4ebda39c0",
+    "src/phd_simulation/expert_review.py": "cddc811fe716422a5ad1d0b1519b0ed7799753320e5b44ad0e606dc7e0c2d112",
+    "src/phd_simulation/ood_recalibration.py": "ac4c010c9e49ed4cb80b4ae874e7271c0133e047fc2d14b54608c01d2882482e",
+    "src/phd_simulation/plot_results.py": "3340f7734ba1e6e38975257336eb159bb5f24234c950ff4a933bdaeb24edd9cd",
+    "src/phd_simulation/policies.py": "4a1dea225be4750ebb435f14f840039554897812ddbc581362a35867b18666a0",
+    "src/phd_simulation/ppo.py": "e065177f6a305ad3885943a8d067a9f2a8774b9549343dd4d0d2ab3c4b68eee3",
+    "src/phd_simulation/prediction.py": "7f42d623f359794ab24b82839a6decd39105533d81adbebbe44462a3db57f75b",
+    "src/phd_simulation/review.py": "23ca764102b7d44bf1ef562de20d77825adb0a14171bfd37bcebe57f363ab7ce",
+    "src/phd_simulation/run.py": "ba46d94a8a39e488462fd6086416b6f0173f8177a15925e0f4fc569bba0c96ec",
+    "src/phd_simulation/runner.py": "8eaeccf4de0205e28ffcb6c6dee6f920dad32d7db3d85c08f38e19bfbd79cb56",
+    "src/phd_simulation/schema.py": "7cb518403acc962970ba0b3fa897fb845abb08518bf7dabb6683969594128178",
+    "src/phd_simulation/simulator.py": "bdb65ec304c6b3270eb4412a1ee569a9185cb3fcb67511e01b0fa874425da6d8",
+    "src/phd_simulation/stats.py": "de7760667ab9abeefef0a2f7cf2cb06a7e91972e0309a0a8b35c40730a1e5dd1",
+    "src/phd_simulation/test_crossed_routing.py": "b073709fade768faf3494eb6b9898d7a48accca5d3a5ff377db963fbceb7068e",
+    "src/phd_simulation/test_expert_review.py": "ae768f32aa5912bd29387634d19122a8b63fb81eb524772f01323fe53da47fc6",
+    "src/phd_simulation/test_ood_recalibration.py": "eaa239683643264196e00a7153883752ebf7b89a20fe1df7f62a01f138736284",
+    "src/phd_simulation/test_smoke.py": "b909fe89e3abf87413d9f361c9cf16a0c8b5a2be86838067c90ecba14d9c601e"
+  },
+  "outputs_sha256": {
+    "calibration_residuals.csv.gz": "b35b2c46bdfc8b8c84b44cbcce61f5802c1a97cb50a2afdd81f01b2de315d5ee",
+    "calibration_sizes_and_radii.csv": "378d9b68ace473107676bd656665ee298de9c4d6593246ca567180a4d6dde1e6",
+    "frozen_calibration.json": "fdc1daffc2685b74aca82edb2705371d211c8bce073958e45993083aa8d7d121",
+    "interval_comparison.csv": "26f8f0a91ef83eb4bbe9269c80281089c3d2d8f8de8e5c49b9bd3a614cea7003",
+    "interval_comparison.png": "c3dd28809e9413c99bb97adbf060f41ad0cc6deff8743a09dc1ffd4e4f6cd9ce",
+    "resolved_config.json": "8fcfdb12d3f5968ba5394e4c464db6474e8e08ea7ee4285fc9c4aab54dc48269",
+    "sample_sizes.csv": "af10b326aba8d4220d602958d405cd8cf03de3d5f064306556fa578c9e7c9ce7",
+    "split_manifest.csv": "dc461841623b803f7a217af1577429d9979f797630279fc99d188f8102a4c719",
+    "test_gate_counts.csv": "78c9232f7406ca12e633986c667e74f1211639daedf75052faaba2ce56f234d9",
+    "test_intervals.csv.gz": "0484bb7e05c7ae374de34df20f400a733ad5d6bd8c0f0954184f8de9747516d8"
+  }
+}
