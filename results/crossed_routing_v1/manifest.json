@@ -1,0 +1,63 @@
+{
+  "dataset_version": "crossed-routing-v1",
+  "support_checks_passed": true,
+  "id_only_calibration_radii": {
+    "11": 3.427093533340812,
+    "22": 3.6731287422460976,
+    "33": 3.510970865038169,
+    "44": 3.4484045310467004,
+    "55": 3.3821830562932957
+  },
+  "python": "3.12.16",
+  "packages": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "matplotlib": "3.11.2",
+    "xgboost-cpu": "3.4.1"
+  },
+  "source_commit": "bac889892e8b389af3673bc8252fa9f2180f9904",
+  "source_status": [
+    " M src/phd_simulation/prediction.py",
+    " M src/phd_simulation/review.py",
+    " M src/phd_simulation/simulator.py",
+    "?? src/phd_simulation/crossed_design.py",
+    "?? src/phd_simulation/crossed_routing.py",
+    "?? src/phd_simulation/crossed_routing_v1.json",
+    "?? src/phd_simulation/test_crossed_routing.py"
+  ],
+  "source_sha256": {
+    "src/phd_simulation/__init__.py": "8344313ba883fdbbea62731f5c59973912b57eee36815866bac382d92f91ad52",
+    "src/phd_simulation/audit.py": "f84abde372ff3138f47cc0b380fe5ec5a57759f314de141052d35592e1d030a6",
+    "src/phd_simulation/config.py": "cecde2e13158c50cc34678ca2060607df159b6334c262bdb154ed63262262225",
+    "src/phd_simulation/crossed_design.py": "60b4078b8829922035d6f475690a9142c7599137ffe4cc7b4a521ef4ede34acd",
+    "src/phd_simulation/crossed_routing.py": "cc5bda97adffa35b25a12f6c3c284503ced137229639abecc250e19b55939714",
+    "src/phd_simulation/environment.py": "5cac72448cef217448497e13ef6d4912b8d97d0814dd02d9124bd7f4ebda39c0",
+    "src/phd_simulation/plot_results.py": "3340f7734ba1e6e38975257336eb159bb5f24234c950ff4a933bdaeb24edd9cd",
+    "src/phd_simulation/policies.py": "4a1dea225be4750ebb435f14f840039554897812ddbc581362a35867b18666a0",
+    "src/phd_simulation/ppo.py": "e065177f6a305ad3885943a8d067a9f2a8774b9549343dd4d0d2ab3c4b68eee3",
+    "src/phd_simulation/prediction.py": "7f42d623f359794ab24b82839a6decd39105533d81adbebbe44462a3db57f75b",
+    "src/phd_simulation/review.py": "23ca764102b7d44bf1ef562de20d77825adb0a14171bfd37bcebe57f363ab7ce",
+    "src/phd_simulation/run.py": "ba46d94a8a39e488462fd6086416b6f0173f8177a15925e0f4fc569bba0c96ec",
+    "src/phd_simulation/runner.py": "8eaeccf4de0205e28ffcb6c6dee6f920dad32d7db3d85c08f38e19bfbd79cb56",
+    "src/phd_simulation/schema.py": "7cb518403acc962970ba0b3fa897fb845abb08518bf7dabb6683969594128178",
+    "src/phd_simulation/simulator.py": "bdb65ec304c6b3270eb4412a1ee569a9185cb3fcb67511e01b0fa874425da6d8",
+    "src/phd_simulation/stats.py": "de7760667ab9abeefef0a2f7cf2cb06a7e91972e0309a0a8b35c40730a1e5dd1",
+    "src/phd_simulation/test_crossed_routing.py": "b073709fade768faf3494eb6b9898d7a48accca5d3a5ff377db963fbceb7068e",
+    "src/phd_simulation/test_smoke.py": "b909fe89e3abf87413d9f361c9cf16a0c8b5a2be86838067c90ecba14d9c601e"
+  },
+  "outputs_sha256": {
+    "case_support.csv": "b253ca8f02911cdbde5a51d9e130ec9c311f63343494789dd85bd0869e30ab5e",
+    "crossed-routing-v1.csv": "ca44ff092b1e8c7979f37bed1e59f0a48c96d19bcbcb42a97424594845f443ee",
+    "four_group_performance.csv": "498f8cefb9e81509c59fa8f4b26082628b639ab88088b00f66335830be32bc8a",
+    "group_counts.csv": "f23cd9c839ee7e70235a22e68fbd64581fb50858767fa573864f6a49f00fed94",
+    "random_repetitions.csv": "b1f9329c87ad448433c86f948d6759d6bb9f8c092d1b440c17555840f72ae39e",
+    "resolved_config.json": "9781dbd5b5fea653fe65c00ce37a5b55dae1ef2ffc2fdc4fb2c5e3848b1af7ab",
+    "routing_comparison.png": "03f685010afcf913945c18a4fa06d244ca16cd80d161122d24a6e1672b577a00",
+    "routing_results.csv": "57e7552bdb964bd9a1d9840b9646d562cdca127e0df1ead5f1c6feeaca9e12cd",
+    "split_manifest.csv": "7bbf65e5d6c15df00dc1912205bdb7c986b50f304c71261116aa682ea6d29b8c",
+    "support_summary.csv": "9f774d7d03850029cb82e0fb659a1506749dc96955d4a32e6a6a1a555b8219e1",
+    "test_scores.csv": "ec79dc03fbd6f708682c24bb4b81db68bd0c90f9a4d329f4a13bf3f9bd00d3fb"
+  }
+}

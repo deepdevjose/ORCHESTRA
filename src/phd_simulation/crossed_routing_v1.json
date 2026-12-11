@@ -1,0 +1,32 @@
+{
+  "dataset_version": "crossed-routing-v1",
+  "seeds": [11, 22, 33, 44, 55],
+  "cycles_per_case": 20,
+  "train_cases_per_risk": 80,
+  "calibration_cases_per_group": 30,
+  "test_cases_per_group": 60,
+  "review_budget": 0.25,
+  "high_risk_threshold": 70.0,
+  "power_measurement_shift_w": 500.0,
+  "support_quantile": 0.95,
+  "min_id_high_in_support": 0.8,
+  "min_ood_low_above_power_support": 0.8,
+  "random_repetitions": 100,
+  "bootstrap_repetitions": 2000,
+  "cv_folds": 5,
+  "xgb_estimators": 80,
+  "risk_profiles": {
+    "low": {
+      "initial_degradation": [0.08, 0.16],
+      "fault_severity": [0.10, 0.22],
+      "drift_rate": [0.002, 0.004],
+      "initial_fault_fraction": 0.45
+    },
+    "high": {
+      "initial_degradation": [1.12, 1.22],
+      "fault_severity": [1.02, 1.16],
+      "drift_rate": [0.003, 0.007],
+      "initial_fault_fraction": 0.90
+    }
+  }
+}

@@ -129,6 +129,11 @@ class FittedPredictor:
     def uncertainty(self, frame: pd.DataFrame, predictions: np.ndarray | None = None) -> np.ndarray:
         """Combine ensemble disagreement, support distance, and boundary proximity."""
         predictions = self.predict(frame) if predictions is None else np.asarray(predictions, dtype=float)
+        disagreement, support, boundary = self.uncertainty_components(frame, predictions)
+        return np.clip(0.25 * disagreement + 0.60 * support + 0.15 * boundary, 0, 1)
+
+    def uncertainty_components(self, frame: pd.DataFrame, predictions: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Expose the original uncertainty terms for matched routing comparisons."""
         ensemble = self.ensemble_predict(frame)
         disagreement = np.std(ensemble, axis=0) / 14.0
         z = np.abs((frame[self.feature_columns].fillna(self.medians) - self.means) / self.stds)
@@ -139,7 +144,7 @@ class FittedPredictor:
         ood_score = np.clip(0.65 * z_values.max(axis=1) / 2.2 + 0.35 * z_values.mean(axis=1) / 2.5, 0, 1)
         distance_to_boundary = np.minimum(np.abs(predictions - 40.0), np.abs(predictions - 70.0))
         boundary_score = np.exp(-distance_to_boundary / 20.0)
-        return np.clip(0.25 * disagreement + 0.60 * ood_score + 0.15 * boundary_score, 0, 1)
+        return disagreement, ood_score, boundary_score
 
 
 def _prepare_xy(frame: pd.DataFrame, feature_columns: list[str]) -> tuple[np.ndarray, np.ndarray, pd.Series, pd.Series, pd.Series]:

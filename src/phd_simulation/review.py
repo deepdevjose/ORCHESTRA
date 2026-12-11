@@ -56,9 +56,11 @@ class HumanReviewRouter:
         self.high_urgency_threshold = float(high_urgency_threshold)
         self.rng = np.random.default_rng(seed)
 
-    def priority_scores(self, frame: pd.DataFrame, predictions: np.ndarray, uncertainties: np.ndarray) -> np.ndarray:
+    def priority_scores(
+        self, frame: pd.DataFrame, predictions: np.ndarray, uncertainties: np.ndarray, *, include_conflict: bool = True
+    ) -> np.ndarray:
         """Score rows using uncertainty, observable conflict, and predicted risk."""
-        conflict = frame.apply(_conflict_score, axis=1).to_numpy(dtype=float)
+        conflict = frame.apply(_conflict_score, axis=1).to_numpy(dtype=float) if include_conflict else 0.0
         high_risk = np.clip((np.asarray(predictions) - 55.0) / 45.0, 0, 1)
         return np.clip(0.58 * np.asarray(uncertainties) + 0.24 * conflict + 0.18 * high_risk, 0, 1)
 

@@ -21,6 +21,21 @@ class SimulatorOptions:
     maintenance_delay: int = 0
 
 
+@dataclass(frozen=True)
+class LatentRiskProfile:
+    """Prespecified inputs for a focal-drift trajectory in a crossed study."""
+
+    initial_degradation: tuple[float, float]
+    fault_severity: tuple[float, float]
+    drift_rate: tuple[float, float]
+    initial_fault_fraction: float
+
+
+def _latent_noise(rng: np.random.Generator, sd: float, bounded: bool) -> float:
+    noise = float(rng.normal(0, sd))
+    return float(np.clip(noise, -2 * sd, 2 * sd)) if bounded else noise
+
+
 def _sigmoid(value: np.ndarray | float) -> np.ndarray | float:
     return 1.0 / (1.0 + np.exp(-np.asarray(value)))
 
@@ -137,6 +152,8 @@ def generate_laser_dataset(
     options: SimulatorOptions | None = None,
     train_fraction: float = 0.60,
     calibration_fraction: float = 0.20,
+    *,
+    risk_profiles: list[LatentRiskProfile] | None = None,
 ) -> pd.DataFrame:
     """Generate seeded trajectories from a latent laser-welding process model.
 
@@ -147,29 +164,49 @@ def generate_laser_dataset(
     """
 
     options = options or SimulatorOptions()
+    if risk_profiles is not None and (len(risk_profiles) != n_cases or options.missing_modality_rate):
+        raise ValueError("Specify one risk profile per case and disable missing modalities.")
     rng = np.random.default_rng(seed)
     rows: list[dict[str, object]] = []
 
     for case_index in range(n_cases):
-        scenario, distribution = _scenario_for_case(case_index, n_cases, ood_fraction, rng)
         case_id = f"case_{seed}_{case_index:04d}"
-        base_health = float(rng.uniform(0.03, 0.18) if scenario == "normal" else rng.uniform(0.16, 0.38))
-        if distribution == "ood":
-            base_health = float(rng.uniform(0.35, 0.52))
-        fault_severity = float(rng.uniform(0.45, 0.95) if scenario != "normal" else rng.uniform(0.0, 0.18))
-        drift_rate = float(rng.uniform(0.004, 0.012))
-        if scenario == "normal":
-            drift_rate *= 0.45
-        if distribution == "ood":
-            drift_rate *= 1.6
+        profile = risk_profiles[case_index] if risk_profiles is not None else None
+        if profile is None:
+            scenario, distribution = _scenario_for_case(case_index, n_cases, ood_fraction, rng)
+            base_health = float(rng.uniform(0.03, 0.18) if scenario == "normal" else rng.uniform(0.16, 0.38))
+            if distribution == "ood":
+                base_health = float(rng.uniform(0.35, 0.52))
+            fault_severity = float(rng.uniform(0.45, 0.95) if scenario != "normal" else rng.uniform(0.0, 0.18))
+            drift_rate = float(rng.uniform(0.004, 0.012))
+            if scenario == "normal":
+                drift_rate *= 0.45
+            if distribution == "ood":
+                drift_rate *= 1.6
+            initial_fault_fraction = 0.45
+        else:
+            scenario, distribution = "focal_drift", "in_distribution"
+            base_health = float(rng.uniform(*profile.initial_degradation))
+            fault_severity = float(rng.uniform(*profile.fault_severity))
+            drift_rate = float(rng.uniform(*profile.drift_rate))
+            initial_fault_fraction = profile.initial_fault_fraction
         phase = float(rng.uniform(0, 2 * np.pi))
 
         for cycle in range(episode_length):
             progress = cycle / max(episode_length - 1, 1)
             load = float(np.clip(0.52 + 0.22 * np.sin(phase + cycle / 8) + rng.normal(0, 0.045), 0.18, 0.98))
             drift_multiplier = 1.0 + options.concept_drift * progress
-            health = float(np.clip(base_health + drift_rate * cycle * drift_multiplier + 0.035 * load + rng.normal(0, 0.008), 0, 1.35))
-            hidden_fault = float(np.clip(fault_severity * (0.45 + 0.55 * progress) + rng.normal(0, 0.018), 0, 1.5))
+            health = float(np.clip(
+                base_health + drift_rate * cycle * drift_multiplier + 0.035 * load
+                + _latent_noise(rng, 0.008, profile is not None), 0, 1.35
+            ))
+            fault_fraction = (
+                initial_fault_fraction + (1 - initial_fault_fraction) * progress
+                if profile is not None else 0.45 + 0.55 * progress
+            )
+            hidden_fault = float(np.clip(
+                fault_severity * fault_fraction + _latent_noise(rng, 0.018, profile is not None), 0, 1.5
+            ))
 
             focal_fault = 0.0
             gas_fault = 0.0
@@ -242,7 +279,7 @@ def generate_laser_dataset(
                 + 0.08 * lens_fault
                 + 0.08 * motion_fault
                 + 0.05 * load
-                + rng.normal(0, 0.018),
+                + _latent_noise(rng, 0.018, profile is not None),
                 0,
                 1.5,
             ))
@@ -279,6 +316,9 @@ def generate_laser_dataset(
             rows.append(row)
 
     frame = _clip_features(pd.DataFrame(rows))
+    if risk_profiles is not None:
+        # The crossed study assigns split and shift after generating latent cases.
+        return frame
     for column in FEATURE_COLUMNS:
         if frame[column].isna().any():
             # Missingness is retained in quality metadata, but a model-ready
