@@ -1,0 +1,68 @@
+{
+  "study_version": "crossed-routing-v2",
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55
+  ],
+  "cycles_per_case": 20,
+  "train_cases_per_band": 60,
+  "calibration_cases_per_band": 20,
+  "severity_bands": [
+    [
+      0.0,
+      0.45
+    ],
+    [
+      0.45,
+      0.8
+    ],
+    [
+      0.8,
+      1.0
+    ]
+  ],
+  "test_cases_per_distribution": {
+    "low_severity_mix": [
+      45,
+      30,
+      15
+    ],
+    "balanced_severity_mix": [
+      30,
+      30,
+      30
+    ],
+    "high_severity_mix": [
+      15,
+      30,
+      45
+    ]
+  },
+  "measurement_shifts": {
+    "power": {
+      "laser_power_w": 500
+    },
+    "gas": {
+      "shielding_gas_flow_l_min": -3
+    },
+    "combined": {
+      "laser_power_w": 250,
+      "shielding_gas_flow_l_min": -2
+    }
+  },
+  "reference_threshold": 70,
+  "boundary_margin": 5,
+  "budgets": [
+    0.1,
+    0.25,
+    0.5
+  ],
+  "primary_budget": 0.25,
+  "random_repetitions": 50,
+  "bootstrap_repetitions": 2000,
+  "cv_folds": 5,
+  "xgb_estimators": 80
+}

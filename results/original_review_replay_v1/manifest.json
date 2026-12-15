@@ -1,0 +1,15 @@
+{
+  "artifact_type": "independent reconstruction from frozen predictions; original artifacts unchanged",
+  "input_sha256": {
+    "evaluation_with_uncertainty.csv": "005512832eaf2c5d6df1e3597d56d6ad293b4ffa1a7a240c596863f657610134",
+    "e4_review_threshold_sweep.csv": "e26f29651577e370213e89f49f1e3d0781455c9e4671eee3471d679e082c89e6"
+  },
+  "bootstrap_targeted_minus_mean_random": {
+    "estimate": 0.28195454545454546,
+    "ci95": [
+      0.2406999636041708,
+      0.3259199057320691
+    ],
+    "valid_draws": 2000
+  }
+}
