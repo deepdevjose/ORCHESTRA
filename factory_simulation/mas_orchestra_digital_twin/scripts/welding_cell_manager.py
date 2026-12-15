@@ -103,7 +103,7 @@ class WeldingCellManager(Node):
                     self.robot_piece[current_robot] = None
 
                 self.get_logger().info(
-                    f'Pieza {piece_id} terminó la línea y salió.'
+                    f'Piece {piece_id} reached the end of the production line and exited.'
                 )
 
                 continue
@@ -159,7 +159,7 @@ class WeldingCellManager(Node):
 
         for robot in self.robots:
 
-            if self.maintenance[robot]: # Returns home pose por maintenance
+            if self.maintenance[robot]: # Returns to the home pose for maintenance
                 self.states[robot] = 'home'
                 continue
 
@@ -205,18 +205,17 @@ class WeldingCellManager(Node):
 
     def command_callback(self, msg): # Receives commands from dashboard
         command = msg.data.strip().lower()
+        operation, separator, robot = command.partition('_')
+        prefix = operation + separator
 
-
-        if command.startswith('mantenimiento_'):
-
-            robot = command.replace('mantenimiento_','')
-
+        # Accept the previous command names for existing ROS clients.
+        if prefix in ('maintenance_', 'mantenimiento_'):
             if robot not in self.robots:
-                self.get_logger().warn(f'UNK Robot: {robot}') 
+                self.get_logger().warn(f'Unknown robot: {robot}')
                 return
 
             if self.maintenance[robot]:
-                self.get_logger().warn(f'{robot} already on maintenance.')
+                self.get_logger().warn(f'{robot} is already in maintenance.')
                 return
 
             self.maintenance[robot] = True
@@ -228,19 +227,16 @@ class WeldingCellManager(Node):
                 timer.cancel()
 
             self.get_logger().info(
-                f'{robot} -> HOME / MANTENIMIENTO'
+                f'{robot} -> HOME / MAINTENANCE'
             )
 
             self.publish_all_states()
 
             return
 
-        if command.startswith('activar_'):
-
-            robot = command.replace('activar_','')
-
+        if prefix in ('activate_', 'activar_'):
             if robot not in self.robots:
-                self.get_logger().warn(f'UNK Robot: {robot}')
+                self.get_logger().warn(f'Unknown robot: {robot}')
                 return
 
             if not self.maintenance[robot]:
@@ -250,7 +246,7 @@ class WeldingCellManager(Node):
             self.maintenance[robot] = False
             self.states[robot] = 'idle'
 
-            self.get_logger().info(f'{robot} -> ACTIVADO / IDLE')
+            self.get_logger().info(f'{robot} -> ACTIVE / IDLE')
 
             self.update_robot_assignments() # Resumes normal operation
 
@@ -258,7 +254,7 @@ class WeldingCellManager(Node):
 
             return
 
-        self.get_logger().warn(f'UNK command: {command}')
+        self.get_logger().warn(f'Unknown command: {command}')
 
     def get_robot_position(self, robot):
 
@@ -322,7 +318,7 @@ class WeldingCellManager(Node):
             elif piece_id is None:
                 status.append(f'{robot}: IDLE')
             else:
-                status.append(f'{robot}: PIEZA {piece_id} 'f'{self.states[robot].upper()}')
+                status.append(f'{robot}: PIECE {piece_id} {self.states[robot].upper()}')
         self.get_logger().info(' | '.join(status))
 
 

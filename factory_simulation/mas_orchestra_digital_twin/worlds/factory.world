@@ -150,13 +150,13 @@
     
 
         <!-- ===================================================== -->
-    <!-- BANDA TRANSPORTADORA                                  -->
-    <!-- Dirección de movimiento: +Y -> -Y                    -->
+    <!-- CONVEYOR BELT                                         -->
+    <!-- Direction of travel from +Y to -Y                     -->
     <!-- ===================================================== -->
 
     <model name="conveyor_belt">
 
-      <!-- Base de la banda (top en z = 0.61) -->
+      <!-- Conveyor belt base (top at z = 0.61) -->
       <link name="belt_base">
         <pose>-1.1 0.75 0.485 0 0 0</pose>
         <inertial>
@@ -183,7 +183,7 @@
         </visual>
       </link>
 
-      <!-- Superficie de la banda (z 0.61 a 0.65, sin traslape con la base) -->
+      <!-- Conveyor belt surface (z 0.61 to 0.65, clear of the base) -->
       <link name="belt_surface">
         <pose>-1.1 0.75 0.63 0 0 0</pose>
         <inertial>
@@ -215,8 +215,8 @@
         </visual>
       </link>
 
-      <!-- Rodillo superior: solo visual (sin colisión).
-          Eje a lo largo de X (roll en Y), radio reducido para no sobresalir. -->
+      <!-- Upper roller, visual only.
+          Axis along X (rotation about Y). The reduced radius keeps the roller from protruding. -->
       <link name="roller_top">
         <pose>-1.1 5.1 0.5 0 1.5708 0</pose>
         <inertial>
@@ -233,7 +233,7 @@
         </visual>
       </link>
 
-      <!-- Rodillo inferior: solo visual -->
+      <!-- Lower roller, visual only -->
       <link name="roller_bottom">
         <pose>-1.1 -3.6 0.5 0 1.5708 0</pose>
         <inertial>
@@ -250,7 +250,7 @@
         </visual>
       </link>
 
-      <!-- Soportes laterales (solo visual) -->
+      <!-- Side supports, visual only -->
       <link name="left_support">
         <pose>-1.65 0.75 0.285 0 0 0</pose>
         <visual name="visual">
@@ -269,7 +269,7 @@
         </visual>
       </link>
 
-      <!-- Joints fijos: todo queda sujeto al mundo -->
+      <!-- Fixed joints anchor the conveyor to the world -->
       <joint name="base_world" type="fixed">
         <parent>world</parent>
         <child>belt_base</child>
@@ -295,7 +295,7 @@
         <child>right_support</child>
       </joint>
 
-      <!-- Controlador de movimiento de la banda -->
+      <!-- Conveyor motion controller -->
       <plugin
           filename="libignition-gazebo-track-controller-system.so"
           name="ignition::gazebo::systems::TrackController">
@@ -307,17 +307,17 @@
 
     </model>
 
-    <model name="tubos">
+    <model name="tubes">
       <static>true</static>
       <pose>0 0 0 0 0 0</pose>
 
       <!-- ====================================================== -->
-      <!-- TUBO 1 -->
+      <!-- TUBE 1 -->
       <!-- ====================================================== -->
-      <link name="tubo_1">
+      <link name="tube_1">
         <pose>-1.1 -3.0 0 0 0 0</pose>
 
-        <collision name="colision">
+        <collision name="collision">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry>
             <cylinder>
@@ -327,7 +327,7 @@
           </geometry>
         </collision>
 
-        <visual name="cuerpo">
+        <visual name="body">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry>
             <cylinder>
@@ -342,7 +342,7 @@
           </material>
         </visual>
 
-        <visual name="banda">
+        <visual name="band">
           <pose>0 0 1.75 0 0 0</pose>
           <geometry>
             <cylinder>
@@ -357,7 +357,7 @@
           </material>
         </visual>
 
-        <visual name="tapa">
+        <visual name="cap">
           <pose>0 0 2.07 0 0 0</pose>
           <geometry>
             <cylinder>
@@ -389,16 +389,16 @@
       </link>
 
       <!-- ====================================================== -->
-      <!-- TUBOS 2-6 -->
+      <!-- TUBES 2-6 -->
       <!-- ====================================================== -->
 
-      <link name="tubo_2">
+      <link name="tube_2">
         <pose>-1.1 -1.5 0 0 0 0</pose>
-        <collision name="colision">
+        <collision name="collision">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry><cylinder><radius>0.15</radius><length>1.4</length></cylinder></geometry>
         </collision>
-        <visual name="cuerpo">
+        <visual name="body">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry><cylinder><radius>0.15</radius><length>1.4</length></cylinder></geometry>
           <material>
@@ -407,7 +407,7 @@
             <specular>0.9 0.9 0.95 1</specular>
           </material>
         </visual>
-        <visual name="banda">
+        <visual name="band">
           <pose>0 0 1.75 0 0 0</pose>
           <geometry><cylinder><radius>0.155</radius><length>0.1</length></cylinder></geometry>
           <material>
@@ -416,7 +416,7 @@
             <specular>0.3 0.3 0.3 1</specular>
           </material>
         </visual>
-        <visual name="tapa">
+        <visual name="cap">
           <pose>0 0 2.07 0 0 0</pose>
           <geometry><cylinder><radius>0.17</radius><length>0.04</length></cylinder></geometry>
           <material>
@@ -436,13 +436,13 @@
         </visual>
       </link>
 
-      <link name="tubo_3">
+      <link name="tube_3">
         <pose>-1.1 0.0 0 0 0 0</pose>
-        <collision name="colision">
+        <collision name="collision">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry><cylinder><radius>0.15</radius><length>1.4</length></cylinder></geometry>
         </collision>
-        <visual name="cuerpo">
+        <visual name="body">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry><cylinder><radius>0.15</radius><length>1.4</length></cylinder></geometry>
           <material>
@@ -451,7 +451,7 @@
             <specular>0.9 0.9 0.95 1</specular>
           </material>
         </visual>
-        <visual name="banda">
+        <visual name="band">
           <pose>0 0 1.75 0 0 0</pose>
           <geometry><cylinder><radius>0.155</radius><length>0.1</length></cylinder></geometry>
           <material>
@@ -460,7 +460,7 @@
             <specular>0.3 0.3 0.3 1</specular>
           </material>
         </visual>
-        <visual name="tapa">
+        <visual name="cap">
           <pose>0 0 2.07 0 0 0</pose>
           <geometry><cylinder><radius>0.17</radius><length>0.04</length></cylinder></geometry>
           <material>
@@ -480,13 +480,13 @@
         </visual>
       </link>
 
-      <link name="tubo_4">
+      <link name="tube_4">
         <pose>-1.1 1.5 0 0 0 0</pose>
-        <collision name="colision">
+        <collision name="collision">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry><cylinder><radius>0.15</radius><length>1.4</length></cylinder></geometry>
         </collision>
-        <visual name="cuerpo">
+        <visual name="body">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry><cylinder><radius>0.15</radius><length>1.4</length></cylinder></geometry>
           <material>
@@ -495,7 +495,7 @@
             <specular>0.9 0.9 0.95 1</specular>
           </material>
         </visual>
-        <visual name="banda">
+        <visual name="band">
           <pose>0 0 1.75 0 0 0</pose>
           <geometry><cylinder><radius>0.155</radius><length>0.1</length></cylinder></geometry>
           <material>
@@ -504,7 +504,7 @@
             <specular>0.3 0.3 0.3 1</specular>
           </material>
         </visual>
-        <visual name="tapa">
+        <visual name="cap">
           <pose>0 0 2.07 0 0 0</pose>
           <geometry><cylinder><radius>0.17</radius><length>0.04</length></cylinder></geometry>
           <material>
@@ -524,13 +524,13 @@
         </visual>
       </link>
 
-      <link name="tubo_5">
+      <link name="tube_5">
         <pose>-1.1 3.0 0 0 0 0</pose>
-        <collision name="colision">
+        <collision name="collision">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry><cylinder><radius>0.15</radius><length>1.4</length></cylinder></geometry>
         </collision>
-        <visual name="cuerpo">
+        <visual name="body">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry><cylinder><radius>0.15</radius><length>1.4</length></cylinder></geometry>
           <material>
@@ -539,7 +539,7 @@
             <specular>0.9 0.9 0.95 1</specular>
           </material>
         </visual>
-        <visual name="banda">
+        <visual name="band">
           <pose>0 0 1.75 0 0 0</pose>
           <geometry><cylinder><radius>0.155</radius><length>0.1</length></cylinder></geometry>
           <material>
@@ -548,7 +548,7 @@
             <specular>0.3 0.3 0.3 1</specular>
           </material>
         </visual>
-        <visual name="tapa">
+        <visual name="cap">
           <pose>0 0 2.07 0 0 0</pose>
           <geometry><cylinder><radius>0.17</radius><length>0.04</length></cylinder></geometry>
           <material>
@@ -568,13 +568,13 @@
         </visual>
       </link>
 
-      <link name="tubo_6">
+      <link name="tube_6">
         <pose>-1.1 4.5 0 0 0 0</pose>
-        <collision name="colision">
+        <collision name="collision">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry><cylinder><radius>0.15</radius><length>1.4</length></cylinder></geometry>
         </collision>
-        <visual name="cuerpo">
+        <visual name="body">
           <pose>0 0 1.35 0 0 0</pose>
           <geometry><cylinder><radius>0.15</radius><length>1.4</length></cylinder></geometry>
           <material>
@@ -583,7 +583,7 @@
             <specular>0.9 0.9 0.95 1</specular>
           </material>
         </visual>
-        <visual name="banda">
+        <visual name="band">
           <pose>0 0 1.75 0 0 0</pose>
           <geometry><cylinder><radius>0.155</radius><length>0.1</length></cylinder></geometry>
           <material>
@@ -592,7 +592,7 @@
             <specular>0.3 0.3 0.3 1</specular>
           </material>
         </visual>
-        <visual name="tapa">
+        <visual name="cap">
           <pose>0 0 2.07 0 0 0</pose>
           <geometry><cylinder><radius>0.17</radius><length>0.04</length></cylinder></geometry>
           <material>

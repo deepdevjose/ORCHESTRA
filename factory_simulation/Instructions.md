@@ -44,10 +44,10 @@ ros2 run mas_orchestra_digital_twin welding_cell_manager.py
 
 ## In third terminal, activate or send robots to maintenance:
 ```bash
-ros2 topic pub --once /welding_cell/command std_msgs/msg/String "{data: mantenimiento_r1}"
+ros2 topic pub --once /welding_cell/command std_msgs/msg/String "{data: maintenance_r1}"
 ```
 ```bash
-ros2 topic pub --once /welding_cell/command std_msgs/msg/String "{data: activar_r1}"
+ros2 topic pub --once /welding_cell/command std_msgs/msg/String "{data: activate_r1}"
 ```
 
 ### Debug section:

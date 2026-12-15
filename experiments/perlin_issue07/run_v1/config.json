@@ -1,0 +1,16 @@
+{
+  "experiment": "issue-07-perlin-fbm-pilot-v1",
+  "octaves": 3,
+  "base_period_cycles": 14.0,
+  "persistence": 0.5,
+  "load_per_sd": 0.055,
+  "power_w_per_sd": 95.0,
+  "health_per_sd": 0.028,
+  "fault_per_sd": 0.07,
+  "thermal_memory": 0.65,
+  "budget": 0.25,
+  "bootstrap_repetitions": 1000,
+  "bootstrap_seed": 74705,
+  "illustration_seed": 11,
+  "illustration_mixture": "balanced_severity_mix"
+}

@@ -1,0 +1,32 @@
+{
+  "experiment": "issue-07-perlin-fbm-pilot-v1",
+  "archive_sha256": {
+    "latent_and_nominal_observations.csv.gz": "7ce805a73b0d4f3199db82f9a6c693ea43f8a4c2ef011525602d86b608835544",
+    "split_manifest.csv": "00997f6c62b8f7d0eae21789e8d01ea72e4f0cbb5a0030285f6a0f91aca7c3aa",
+    "resolved_config.json": "709a0c70861e080453f6dd375cee5dc299c4bf10fcf70dfcc13e41df6e2aa97f"
+  },
+  "code_sha256": "f49897e53f4c77228b86c9fab48fc60a950c00ee28d556ea49e6456b377035f5",
+  "base_commit": "b14b274fd16072078f5b8062169259173cd16897",
+  "python": "3.12.16",
+  "packages": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.10.0",
+    "matplotlib": "3.11.2",
+    "xgboost": "3.4.1"
+  },
+  "test_cases_per_version": 2700,
+  "test_observations_per_version": 54000,
+  "illustrative_case": "v2_case_11_0132",
+  "outputs_sha256": {
+    "config.json": "73f71f8345e5e69af1a80bff7475fcb9143361ccb9d22f7fd27edd48b66933c2",
+    "illustrative_trajectory.csv": "c1ddbe88eb99fd85dd6a2d9b1d7db7a5ba4665b673efe03adbd78a9d122a2e0c",
+    "paired_decisions.csv.gz": "7c079bec911a08a400a798e38ee9aa1413207619df13a777ab9026bfcca77014",
+    "prediction_mae.csv": "58f69926a7c3cd85ba9cd5a0e9413217792c55c14c16a546e4eda671b0148fa8",
+    "risk_counts.csv": "0ad19471d4e38c71745dfa20beae46adecd06ddc2e567e5fe399748d16836931",
+    "routing_comparison.csv.gz": "4d7117c91a17f6497436fbdb60b2bd4f94c58310429357f5327fdbbedf40f136",
+    "trajectory_metrics.csv.gz": "32914e762ca11f6fe1410b50bdaa5cdffad3c603db76621fd49b58b725c365ef",
+    "urgency_histogram.csv": "3163d6f3895e0b3aafe705502970f511f87a3967acbd0cd190ca6327668b6c03",
+    "within_case_correlations.csv": "e7e3b5bd0529f80acf23b98b5f2353e1f5ccbcd285678dc6feea7fa7debcd803"
+  }
+}
