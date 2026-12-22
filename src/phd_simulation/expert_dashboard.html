@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORCHESTRA · Expert maintenance decisions</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px system-ui, sans-serif; background: #0f1720; color: #e6edf3; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  .card { background: #172231; border: 1px solid #27364a; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .big { font-size: 34px; font-weight: 700; }
+  .muted { color: #8fa3b8; font-size: 13px; }
+  .wear { border-color: #d29922; }
+  .warn { color: #f0883e; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 4px 6px; border-bottom: 1px solid #27364a; }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .sensors { columns: 2 320px; }
+  .actions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  button { font: inherit; padding: 14px 8px; border-radius: 8px; border: 1px solid #3b4f6b; background: #1f6feb22; color: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { background: #1f6feb66; }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=text] { font: inherit; padding: 8px; border-radius: 6px; border: 1px solid #3b4f6b; background: #0f1720; color: inherit; }
+  .timeline { display: flex; gap: 2px; align-items: flex-end; height: 70px; }
+  .timeline div { flex: 0 0 2.3%; border-radius: 2px 2px 0 0; min-height: 2px; }
+  .a0 { background: #3b4f6b; } .a1 { background: #58a6ff; } .a2 { background: #3fb950; } .a3 { background: #d29922; } .a4 { background: #f85149; }
+  .legend span { margin-right: 12px; } .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; }
+  #error { color: #f85149; }
+</style>
+</head>
+<body>
+<main>
+  <h2>Laser welding cell · your maintenance decision</h2>
+  <p id="error"></p>
+
+  <section id="login" class="card">
+    <p>You will see one welding cycle at a time. Choose the action <b>you</b> would take. There is no expected answer.</p>
+    <p><label>Participant code (for example P01, never your name): <input type="text" id="participant" maxlength="4"></label></p>
+    <p><label><input type="checkbox" id="consent"> I read the Participant Information Sheet and signed the Informed Consent Form.</label></p>
+    <button id="start">Start</button>
+  </section>
+
+  <section id="work" hidden>
+    <p class="muted" id="progress"></p>
+    <div class="grid">
+      <div class="card wear"><div class="muted">Cycles since last maintenance</div><div class="big" id="sinceMaintenance"></div><div class="muted">or since the shift started</div></div>
+      <div class="card wear"><div class="muted">Cycles since last inspection</div><div class="big" id="sinceInspection"></div><div class="muted" id="inspections"></div></div>
+      <div class="card"><div class="muted">Model urgency estimate (0–100)</div><div class="big" id="urgency"></div><div class="muted" id="uncertainty"></div></div>
+      <div class="card"><div class="muted">Production load / resources available</div><div class="big" id="context"></div><div class="warn" id="resource"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="muted">This case so far: your actions (colour) and model urgency (height)</div>
+      <div class="timeline" id="timeline"></div>
+      <div class="legend muted"><span><i class="a0"></i>continue</span><span><i class="a1"></i>inspect</span><span><i class="a2"></i>minor</span><span><i class="a3"></i>major</span><span><i class="a4"></i>urgent</span></div>
+      <div class="warn" id="blocked"></div>
+    </div>
+
+    <div class="card">
+      <div class="actions">
+        <button data-action="0">0 · Continue production</button>
+        <button data-action="1">1 · Inspect</button>
+        <button data-action="2">2 · Minor maintenance</button>
+        <button data-action="3">3 · Major maintenance</button>
+        <button data-action="4">4 · Urgent intervention</button>
+      </div>
+      <p class="muted">Keys 0–4 also work. Longer maintenance stops production for longer and costs more.</p>
+    </div>
+
+    <div class="card"><div class="muted">Sensor readings</div><table class="sensors" id="sensors"></table></div>
+  </section>
+
+  <section id="done" class="card" hidden><h3>All cases are complete. Thank you.</h3></section>
+</main>
+<script>
+const LABELS = {
+  laser_power_w: ["Laser power", "W", 0], welding_speed_mm_s: ["Welding speed", "mm/s", 1],
+  focal_position_error_mm: ["Focal error", "mm", 3], shielding_gas_flow_l_min: ["Shielding gas", "L/min", 1],
+  melt_pool_temp_c: ["Melt-pool temperature", "°C", 0], back_reflection_intensity: ["Back reflection", "", 2],
+  plume_intensity: ["Plume intensity", "", 2], spatter_count: ["Spatter count", "", 0],
+  vibration_rms: ["Vibration RMS", "mm/s", 3], robot_path_error_mm: ["Robot path error", "mm", 3],
+  bead_width_mm: ["Bead width", "mm", 2], bead_height_mm: ["Bead height", "mm", 2],
+  porosity_risk: ["Porosity risk", "", 2], visual_defect_score: ["Visual defect score", "", 1],
+  lens_contamination_level: ["Lens contamination", "", 2], cooling_system_alarm: ["Cooling alarm", "", 0],
+  time_since_lens_cleaning_h: ["Since lens cleaning", "h", 1]
+};
+const $ = (id) => document.getElementById(id);
+const buttons = [...document.querySelectorAll("[data-action]")];
+let current = null, shownAt = 0, busy = false;
+
+async function post(url, body) {
+  const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+function render(view) {
+  current = view;
+  $("login").hidden = true;
+  $("work").hidden = view.done;
+  $("done").hidden = !view.done;
+  if (view.done) return;
+  const o = view.observation;
+  $("progress").textContent = `${view.participant} · case ${view.case_number} of ${view.cases} · cycle ${o.cycle + 1} of ${view.cycles}`;
+  $("sinceMaintenance").textContent = o.cycles_since_maintenance;
+  $("sinceInspection").textContent = o.cycles_since_inspection;
+  $("inspections").textContent = `${o.inspections_since_maintenance} inspection(s) since last maintenance`;
+  $("urgency").textContent = o.predicted_urgency.toFixed(0);
+  $("uncertainty").textContent = `model uncertainty ${(100 * o.uncertainty).toFixed(0)}%`;
+  $("context").textContent = `${(100 * o.production_load).toFixed(0)}% / ${(100 * o.resource_availability).toFixed(0)}%`;
+  $("resource").textContent = o.resource_availability < 0.42 ? "Low resources: major and urgent work would be only partly done." : "";
+  const last = view.history[view.history.length - 1];
+  $("blocked").textContent = last && last.blocked ? "Your last maintenance was only partly done for lack of resources." : "";
+  $("timeline").replaceChildren(...view.history.map((step) => {
+    const bar = document.createElement("div");
+    bar.className = `a${step.action}`;
+    bar.style.height = `${Math.max(4, step.predicted_urgency)}%`;
+    return bar;
+  }));
+  $("sensors").replaceChildren(...Object.entries(o.sensors).map(([key, value]) => {
+    const [label, unit, decimals] = LABELS[key];
+    const row = document.createElement("tr");
+    row.insertCell().textContent = label;
+    row.insertCell().textContent = `${value.toFixed(decimals)} ${unit}`;
+    return row;
+  }));
+  shownAt = performance.now();
+}
+
+async function act(action) {
+  if (busy || !current || current.done) return;
+  busy = true;
+  buttons.forEach((b) => { b.disabled = true; });
+  try {
+    render(await post("/api/decide", {
+      participant: current.participant, action, case_id: current.observation.case_id,
+      cycle: current.observation.cycle, elapsed_ms: Math.round(performance.now() - shownAt)
+    }));
+    $("error").textContent = "";
+  } catch (error) {
+    $("error").textContent = error.message;
+  } finally {
+    busy = false;
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+
+$("start").addEventListener("click", async () => {
+  try {
+    render(await post("/api/start", { participant: $("participant").value.trim().toUpperCase(), consent: $("consent").checked }));
+    $("error").textContent = "";
+  } catch (error) {
+    $("error").textContent = error.message;
+  }
+});
+buttons.forEach((b) => b.addEventListener("click", () => act(Number(b.dataset.action))));
+document.addEventListener("keydown", (event) => {
+  if (!event.repeat && /^[0-4]$/.test(event.key) && !$("work").hidden) act(Number(event.key));
+});
+</script>
+</body>
+</html>

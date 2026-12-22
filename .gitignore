@@ -1,1 +1,3 @@
 .agents/*
+# Expert decision logs and models trained from them contain participant data.
+data/expert_sessions/

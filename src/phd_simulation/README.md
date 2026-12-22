@@ -233,3 +233,45 @@ deactivate
 In a later session, I return to the repository root and activate the environment
 with `source .venv-phd/bin/activate` on Fedora/Ubuntu or
 `.\\.venv-phd\\Scripts\\Activate.ps1` on Windows PowerShell.
+
+## 10. Expert decision dashboard
+
+A human expert chooses the maintenance action cycle by cycle, seeing the cycles
+since the last maintenance and inspection. From the repository root:
+
+```bash
+python -m src.phd_simulation.expert_dashboard
+```
+
+I open <http://127.0.0.1:8790>. It runs only on this computer. The defaults are
+4 cases (2 ID and 2 OOD, 40 decisions each) from seed 301, which is separate
+from the evaluation seeds. Progress is saved after every decision, and starting
+again with the same participant code resumes it.
+
+The expert sees sensor readings, the model's urgency estimate and uncertainty,
+production load, resource availability and the maintenance history. The expert
+does not see the simulator's latent urgency, hazard, residual risk or failure
+flag, nor any recommendation from ORCHESTRA or the simulated expert.
+
+After at least two cases are recorded, I train a policy from the decisions:
+
+```bash
+python -m src.phd_simulation.expert_policy
+```
+
+It fits a shallow decision tree, so the learned thresholds can be read. It
+reports accuracy on cases the tree did not see, against always choosing the most
+frequent action, and prints an exploratory comparison on fresh cases (seed 401).
+Treating that comparison as evidence needs an agreed protocol first.
+
+Before any session with a real person:
+
+- Check that the approved ethics protocol and Participant Information Sheet in
+  `docs/01_Ethics_Proposal_and_Approvals/` cover recording decisions and
+  training a model from them. Changes need approval in advance.
+- Use a code such as `P01`, never a name. Keep the code-to-person list outside
+  the repository.
+- Decision logs are written to `data/expert_sessions/`, which Git ignores.
+
+The cases are simulated, so the learned policy reflects how an expert reads
+this simulator, not a real welding cell.
