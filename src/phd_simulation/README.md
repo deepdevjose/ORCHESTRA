@@ -1,9 +1,10 @@
 # ORCHESTRA PhD Simulation Reproduction Guide
 
 I keep this folder as the reproducible simulation package for the four-week
-validation plan. It is independent of the inherited Week 1 pipeline so I can
-run the paper evidence without changing the original notebook or legacy
-outputs.
+validation plan. Its simulation dynamics and runner are separate from the
+inherited Week 1 pipeline, while both environments share the failure criterion
+in `src/src/orchestra_laser/failure_criterion.py`. Running it does not change
+the original notebook or legacy outputs.
 
 ## Requirements
 

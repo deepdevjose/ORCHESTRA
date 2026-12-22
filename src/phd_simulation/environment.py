@@ -8,6 +8,8 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
+from orchestra_laser.failure_criterion import is_failure_candidate
+
 from .schema import ACTION_NAMES, OBSERVATION_NAMES
 
 
@@ -95,7 +97,8 @@ class LaserWeldingSchedulingEnv:
         risk_after = float(np.clip(base_risk * (1 - reduction), 0, 1.5))
         downtime = {0: 0.0, 1: 0.06 + 0.08 * load, 2: 0.20 + 0.18 * load, 3: 0.45 + 0.25 * load, 4: 0.78 + 0.18 * load}[action]
         cost = {0: 0.0, 1: 0.06, 2: 0.22, 3: 0.50, 4: 0.86}[action] * (1 + 0.25 * float(row.get("maintenance_cost_context", 0.5)))
-        failure = bool(risk_after > 0.82 and action in (0, 1))
+        failure_candidate = is_failure_candidate(risk_after)
+        failure = failure_candidate
         unnecessary = bool(action >= 2 and true_urgency < {2: 38, 3: 55, 4: 76}[action])
         reward = 1.0
         reward -= reward_weights.get("risk", 3.0) * risk_after

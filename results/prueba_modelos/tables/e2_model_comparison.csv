@@ -1,0 +1,6 @@
+model,available,implementation,cv_mae_mean,cv_rmse_mean,cv_r2_mean,note
+xgboost,True,xgboost,5.98515932592385,7.485299268767361,0.6742220371609703,
+random_forest,True,random_forest,4.761446628277486,6.442920004699497,0.7506262640507501,
+lightgbm,False,not_installed,,,,lightgbm is not installed
+mlp,True,mlp,10.233512602603724,12.145162831206083,0.12316611496224161,
+hist_gradient_boosting,True,hist_gradient_boosting,4.764225092526105,6.295116402323922,0.7591154686477639,

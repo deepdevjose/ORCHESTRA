@@ -87,6 +87,60 @@ downtime, maintenance cost, unnecessary action, review status, and provenance.
 The reward weights live in `SimulationConfig`; reward values therefore have
 meaning only inside this simulator.
 
+### Failure-candidate definition
+
+The post-action failure candidate is independent of the selected maintenance
+action:
+
+```text
+failure_candidate = risk_after_action > 0.82
+```
+
+Both environments call `is_failure_candidate` in
+`src/src/orchestra_laser/failure_criterion.py`, the single definition of this
+criterion and its threshold. The PhD package adds the inherited pipeline's
+source directory to the import path so its existing entrypoints can use it.
+
+`risk_after_action` is the residual risk remaining after action and resource
+constraints are applied. Resource blocking remains a separate operational
+outcome recorded in `resource_blocked`. A blocked major action can leave
+residual risk above the threshold. For a blocked urgent action, the current
+maximum is `1.5 * (1 - 0.88 * 0.55) = 0.774`, so crossing 0.82 is not
+reachable with the current risk cap and reduction. The threshold rule applies
+to all actions if those assumptions change. The boolean is a simulator
+reliability outcome, not a calibrated probability of physical failure.
+
+### Relationship to the inherited pipeline
+
+The PhD package is a separate implementation, not a replacement for the
+inherited Week 1 pipeline. `src/phd_simulation/run.py` invokes this package's
+`LaserWeldingSchedulingEnv`. In contrast, `src/scripts/run_pipeline.py`
+evaluates policies with `src/src/orchestra_laser/scheduling_env.py` and its
+`LaserMaintenanceSchedulingEnv`, the canonical environment for that pipeline;
+see [`PAPER_CODE_MAP.md`](../PAPER_CODE_MAP.md)
+and the [original experiment provenance](../../docs/ORIGINAL_EXPERIMENT_PROVENANCE.md)
+to identify the source of a particular paper artifact.
+
+The inherited environment multiplies the initial urgency-derived risk by
+`1.15`, `0.85`, `0.50`, `0.22`, or `0.08` for actions 0–4, respectively.
+It does not implement `resource_blocked`: low resource availability adds a
+reward penalty and does not change action effectiveness. Both environments use
+the strict residual-risk threshold of `0.82`, but their risk and reward
+mechanics are not interchangeable. In particular, the inherited pipeline
+clips generated urgency to 0–100, so actions 2–4 cannot exceed that threshold
+under its normal generated inputs. Tests using higher urgency values exercise
+the classifier outside that input domain; they are not physical scenarios.
+
+### Provenance of the failure-correction runs
+
+The manifests for `results/prueba_modelos` and
+`src/phd_simulation/results/failure_actualizado` do not record a source commit,
+working-tree state, or complete dependency lock. These artifacts were included
+in commit `bd882b2`, but that commit also contains the fix and does not prove
+which source state was executed. They may be inspected as recorded simulation
+outputs, but they do not establish the effect of this correction through a
+controlled before-and-after comparison.
+
 ### Audit outputs
 
 `hash_trace` serializes stable row values and creates a `previous_hash` /
