@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
+
+from orchestra_laser.scheduling_env import LaserMaintenanceSchedulingEnv
 
 from .audit import audit_report, hash_trace
 from .environment import LaserWeldingSchedulingEnv
@@ -33,66 +36,76 @@ def test_environment_accepts_all_actions_and_returns_finite_rewards():
         assert info["action"] == action
 
 
-def test_failure_candidate_is_independent_of_action_and_resource_blocking():
-    """Residual risk, not action eligibility, determines the failure candidate."""
-    weights = {
-        "risk": 3,
-        "downtime": 1,
-        "cost": 0.8,
-        "unnecessary_maintenance": 1,
-        "human_review": 0.15,
-        "failure": 45,
-    }
-    high_risk_blocked = pd.Series({
-        "maintenance_urgency_score": 150.0,
-        "production_load": 0.5,
-        "resource_availability": 0.20,
-        "uncertainty": 0.2,
-        "maintenance_cost_context": 0.5,
-    })
+def test_both_environments_use_shared_failure_criterion(monkeypatch):
+    """A changed shared threshold must affect both implementations."""
+    from orchestra_laser import failure_criterion
 
-    major = LaserWeldingSchedulingEnv.evaluate_action(
-        high_risk_blocked, action=3, reward_weights=weights
+    monkeypatch.setattr(failure_criterion, "FAILURE_RISK_THRESHOLD", 0.4)
+    row = pd.Series({"maintenance_urgency_score": 50.0})
+    assert LaserWeldingSchedulingEnv.evaluate_action(row, 0, {}).failure is True
+    assert LaserMaintenanceSchedulingEnv.evaluate_action(row, 0, {}).failure is True
+
+
+@pytest.mark.parametrize(
+    ("action", "expected_risk", "expected_failure"),
+    [(0, 1.5, True), (1, 1.35, True), (2, 0.93, True),
+     (3, 0.9555, True), (4, 0.774, False)],
+)
+def test_phd_failure_candidate_after_each_action(action, expected_risk, expected_failure):
+    """Classify the residual risk of each action in the same blocked-resource state."""
+    row = pd.Series({"maintenance_urgency_score": 100.0, "resource_availability": 0.2})
+    outcome = LaserWeldingSchedulingEnv.evaluate_action(row, action, {}, maintenance_age=125.0)
+    assert outcome.risk_after_action == pytest.approx(expected_risk)
+    assert outcome.failure is expected_failure
+    assert outcome.resource_blocked is (action >= 3)
+
+
+def test_phd_blocking_changes_risk_not_failure_eligibility():
+    """A blocked major action can remain critical; its penalty follows the failure flag."""
+    row = pd.Series({"maintenance_urgency_score": 100.0, "resource_availability": 0.2})
+    blocked = LaserWeldingSchedulingEnv.evaluate_action(row, 3, {"failure": 45.0}, maintenance_age=125.0)
+    unpenalized = LaserWeldingSchedulingEnv.evaluate_action(row, 3, {"failure": 0.0}, maintenance_age=125.0)
+    row["resource_availability"] = 0.42
+    available = LaserWeldingSchedulingEnv.evaluate_action(row, 3, {"failure": 45.0}, maintenance_age=125.0)
+    assert blocked.resource_blocked and blocked.failure
+    assert blocked.reward == pytest.approx(unpenalized.reward - 45.0)
+    assert not available.resource_blocked and not available.failure
+    assert available.risk_after_action == pytest.approx(0.51)
+
+
+@pytest.mark.parametrize(("urgency", "expected_failure"), [(81.999999, False), (82.0, False), (82.000001, True)])
+def test_phd_failure_threshold_is_strict(urgency, expected_failure):
+    outcome = LaserWeldingSchedulingEnv.evaluate_action(
+        pd.Series({"maintenance_urgency_score": urgency}), 0, {}
     )
-    assert major.resource_blocked is True
-    assert major.risk_after_action > 0.82
-    assert major.failure is True
+    assert outcome.failure is expected_failure
 
-    high_resource = high_risk_blocked.copy()
-    high_resource["resource_availability"] = 0.80
-    urgent = LaserWeldingSchedulingEnv.evaluate_action(
-        high_resource, action=4, reward_weights=weights
+
+@pytest.mark.parametrize(("action", "urgency"), [(0, 80), (1, 100), (2, 200), (3, 400), (4, 1100)])
+def test_legacy_high_residual_risk_is_not_exempted_by_action(action, urgency):
+    """Values above 100 are synthetic inputs used to exercise otherwise unreachable cases."""
+    row = pd.Series({"maintenance_urgency_score": float(urgency), "resource_availability": 0.2})
+    outcome = LaserMaintenanceSchedulingEnv.evaluate_action(row, action, {})
+    assert outcome.risk_after_action > 0.82
+    assert outcome.failure is True
+
+
+@pytest.mark.parametrize(("urgency", "expected_failure"), [(163.999999, False), (164.0, False), (164.000001, True)])
+def test_legacy_failure_threshold_is_strict(urgency, expected_failure):
+    outcome = LaserMaintenanceSchedulingEnv.evaluate_action(
+        pd.Series({"maintenance_urgency_score": urgency}), 2, {}
     )
-    assert urgent.resource_blocked is False
-    assert urgent.risk_after_action < 0.82
-    assert urgent.failure is False
+    assert outcome.failure is expected_failure
 
 
-def test_legacy_environment_uses_action_independent_failure_threshold():
-    """The legacy environment must also classify residual risk independently of action."""
-    from orchestra_laser.scheduling_env import LaserMaintenanceSchedulingEnv
-
-    row = pd.Series({
-        "maintenance_urgency_score": 100.0,
-        "production_load": 0.5,
-        "resource_availability": 0.8,
-        "uncertainty": 0.2,
-        "maintenance_cost_context": 0.5,
-    })
-    weights = {
-        "risk": 2,
-        "downtime": 1,
-        "cost": 0.8,
-        "unnecessary_maintenance": 0.7,
-        "human_review": 0.15,
-    }
-
-    do_nothing = LaserMaintenanceSchedulingEnv.evaluate_action(row, 0, weights)
-    inspect = LaserMaintenanceSchedulingEnv.evaluate_action(row, 1, weights)
-    minor_maintenance = LaserMaintenanceSchedulingEnv.evaluate_action(row, 2, weights)
-    assert do_nothing.failure is True
-    assert inspect.failure is True
-    assert minor_maintenance.failure is False
+@pytest.mark.parametrize(("action", "expected_risk"), [(2, 0.5), (3, 0.22), (4, 0.08)])
+def test_legacy_maintenance_at_maximum_pipeline_urgency(action, expected_risk):
+    """Pipeline urgency is bounded by 100, so these maintenance actions stay below the threshold."""
+    outcome = LaserMaintenanceSchedulingEnv.evaluate_action(
+        pd.Series({"maintenance_urgency_score": 100.0, "resource_availability": 0.2}), action, {}
+    )
+    assert outcome.risk_after_action == pytest.approx(expected_risk)
+    assert outcome.failure is False
 
 
 def test_hash_chained_trace_is_reconstructable():

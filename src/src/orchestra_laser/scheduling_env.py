@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from .failure_criterion import is_failure_candidate
+
 
 ACTION_NAMES = {
     0: "do_nothing",
@@ -13,9 +15,6 @@ ACTION_NAMES = {
     3: "major_maintenance",
     4: "urgent_intervention",
 }
-
-FAILURE_RISK_THRESHOLD = 0.82
-
 
 @dataclass
 class StepResult:
@@ -131,7 +130,7 @@ class LaserMaintenanceSchedulingEnv:
             raise ValueError(f"Unknown action: {action}")
 
         resource_penalty = max(0.0, 0.5 - resource_availability)
-        failure_candidate = bool(risk_after_action > FAILURE_RISK_THRESHOLD)
+        failure_candidate = is_failure_candidate(risk_after_action)
         failure = failure_candidate
         under_treatment_penalty = 0.0
         over_treatment_penalty = 0.0
