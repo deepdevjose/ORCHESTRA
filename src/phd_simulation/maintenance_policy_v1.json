@@ -1,6 +1,6 @@
 {
   "study_version": "maintenance-policy-v1",
-  "agreement": {"status": "proposed", "agreed_by": null, "date": null},
+  "agreement": {"status": "agreed", "agreed_by": ["deepdevjose", "DiegoMBlanco"], "date": "2026-12-22"},
   "simulation_overrides": {},
   "splits": ["test", "ood"],
   "periodic_interval": 8,
