@@ -1,0 +1,12 @@
+{
+  "study_version": "maintenance-policy-v1",
+  "agreement": {"status": "proposed", "agreed_by": null, "date": null},
+  "simulation_overrides": {},
+  "splits": ["test", "ood"],
+  "periodic_interval": 8,
+  "observable_corrective_threshold": 78.0,
+  "reference_policy": "full_orchestra",
+  "archived_ppo_dir": "src/results/phd_simulation/models",
+  "bootstrap_repetitions": 2000,
+  "bootstrap_seed": 42
+}

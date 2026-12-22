@@ -110,6 +110,15 @@ reachable with the current risk cap and reduction. The threshold rule applies
 to all actions if those assumptions change. The boolean is a simulator
 reliability outcome, not a calibrated probability of physical failure.
 
+### Reward components and the policy study
+
+`reward_terms` in `environment.py` returns the signed per-step components.
+The weight `shaping` (default 1) scales the urgency/action bonus and
+under-treatment penalty. `maintenance_policy_study.py` runs the matched
+issue #9 comparison, and only from an agreed protocol and a clean source tree.
+See the [accounting note](../../docs/audit/issue-09/failure-and-reward-accounting.ipynb)
+and the [protocol](../../docs/audit/issue-09/policy-evaluation-protocol.ipynb).
+
 ### Relationship to the inherited pipeline
 
 The PhD package is a separate implementation, not a replacement for the

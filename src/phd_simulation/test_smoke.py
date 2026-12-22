@@ -9,7 +9,7 @@ import pytest
 from orchestra_laser.scheduling_env import LaserMaintenanceSchedulingEnv
 
 from .audit import audit_report, hash_trace
-from .environment import LaserWeldingSchedulingEnv
+from .environment import LaserWeldingSchedulingEnv, reward_terms
 from .simulator import generate_laser_dataset, validate_dataset
 
 
@@ -71,6 +71,21 @@ def test_phd_blocking_changes_risk_not_failure_eligibility():
     assert blocked.reward == pytest.approx(unpenalized.reward - 45.0)
     assert not available.resource_blocked and not available.failure
     assert available.risk_after_action == pytest.approx(0.51)
+
+
+@pytest.mark.parametrize("action", range(5))
+def test_disabling_shaping_removes_only_urgency_action_terms(action):
+    row = pd.Series({"maintenance_urgency_score": 90.0, "uncertainty": 0.3})
+    terms = reward_terms(
+        risk_after=0.5, downtime=0.2, cost=0.1, unnecessary=False, uncertainty=0.3, failure=False,
+        decision=90.0, action=action, weights={},
+    )
+    shaped = LaserWeldingSchedulingEnv.evaluate_action(row, action, {})
+    unshaped = LaserWeldingSchedulingEnv.evaluate_action(row, action, {"shaping": 0.0})
+    # Major maintenance at critical urgency collects both a bonus and a penalty.
+    expected = {0: -7.0, 1: -7.0, 2: -7.0, 3: -5.5, 4: 2.5}[action]
+    assert terms["alignment_bonus"] + terms["under_treatment_penalty"] == expected
+    assert shaped.reward - unshaped.reward == pytest.approx(expected)
 
 
 @pytest.mark.parametrize(("urgency", "expected_failure"), [(81.999999, False), (82.0, False), (82.000001, True)])

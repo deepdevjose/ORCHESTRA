@@ -27,6 +27,40 @@ class StepOutcome:
     maintenance_age: float
 
 
+SHAPING_TERMS = ("alignment_bonus", "under_treatment_penalty")
+
+
+def reward_terms(*, risk_after: float, downtime: float, cost: float, unnecessary: bool, uncertainty: float,
+                 failure: bool, decision: float, action: int, weights: dict[str, float]) -> dict[str, float]:
+    """Return the signed per-step reward components; their ordered sum is the reward."""
+    bonus = penalty = 0.0
+    if decision >= 82 and action == 4:
+        bonus = 2.5
+    elif decision >= 68 and action >= 3:
+        bonus = 1.5
+    elif decision < 35 and action == 0 and uncertainty < 0.45:
+        bonus = 0.9
+    if decision >= 82 and action < 4:
+        penalty = 7.0
+    elif decision >= 68 and action < 3:
+        penalty = 4.0
+    elif decision >= 52 and action < 2:
+        penalty = 2.0
+    shaping = weights.get("shaping", 1.0)
+    return {
+        "base": 1.0,
+        "residual_risk": -weights.get("risk", 3.0) * risk_after,
+        "downtime": -weights.get("downtime", 1.0) * downtime,
+        "cost": -weights.get("cost", 0.8) * cost,
+        "unnecessary_maintenance": -weights.get("unnecessary_maintenance", 1.0) * float(unnecessary),
+        # The historical "human_review" weight multiplies uncertainty, reviewed or not.
+        "uncertainty_penalty": -weights.get("human_review", 0.15) * uncertainty,
+        "failure_penalty": -weights.get("failure", 45.0) * float(failure),
+        "alignment_bonus": shaping * bonus,
+        "under_treatment_penalty": -shaping * penalty,
+    }
+
+
 class LaserWeldingSchedulingEnv:
     """Stateful scheduling environment backed by one case trajectory at a time."""
 
@@ -100,25 +134,13 @@ class LaserWeldingSchedulingEnv:
         failure_candidate = is_failure_candidate(risk_after)
         failure = failure_candidate
         unnecessary = bool(action >= 2 and true_urgency < {2: 38, 3: 55, 4: 76}[action])
-        reward = 1.0
-        reward -= reward_weights.get("risk", 3.0) * risk_after
-        reward -= reward_weights.get("downtime", 1.0) * downtime
-        reward -= reward_weights.get("cost", 0.8) * cost
-        reward -= reward_weights.get("unnecessary_maintenance", 1.0) * float(unnecessary)
-        reward -= reward_weights.get("human_review", 0.15) * uncertainty
-        reward -= reward_weights.get("failure", 45.0) * float(failure)
-        if decision >= 82 and action == 4:
-            reward += 2.5
-        elif decision >= 68 and action >= 3:
-            reward += 1.5
-        elif decision < 35 and action == 0 and uncertainty < 0.45:
-            reward += 0.9
-        if decision >= 82 and action < 4:
-            reward -= 7.0
-        elif decision >= 68 and action < 3:
-            reward -= 4.0
-        elif decision >= 52 and action < 2:
-            reward -= 2.0
+        reward = 0.0
+        # Plain sequential addition keeps rewards bit-identical to archived runs.
+        for term in reward_terms(
+            risk_after=risk_after, downtime=downtime, cost=cost, unnecessary=unnecessary, uncertainty=uncertainty,
+            failure=failure, decision=decision, action=action, weights=reward_weights,
+        ).values():
+            reward += term
         next_age = 0.0 if action >= 2 and not resource_blocked else maintenance_age + 1.0
         return StepOutcome(
             reward=float(reward),
