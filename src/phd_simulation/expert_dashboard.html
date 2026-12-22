@@ -113,7 +113,7 @@ function render(view) {
   $("context").textContent = `${(100 * o.production_load).toFixed(0)}% / ${(100 * o.resource_availability).toFixed(0)}%`;
   $("resource").textContent = o.resource_availability < 0.42 ? "Low resources: major and urgent work would be only partly done." : "";
   const last = view.history[view.history.length - 1];
-  $("blocked").textContent = last && last.blocked ? "Your last maintenance was only partly done for lack of resources." : "";
+  $("blocked").textContent = last && last.blocked ? "Your last maintenance was only partly done for lack of resources, so the maintenance counter was not reset." : "";
   $("timeline").replaceChildren(...view.history.map((step) => {
     const bar = document.createElement("div");
     bar.className = `a${step.action}`;
