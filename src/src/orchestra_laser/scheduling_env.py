@@ -14,6 +14,8 @@ ACTION_NAMES = {
     4: "urgent_intervention",
 }
 
+FAILURE_RISK_THRESHOLD = 0.82
+
 
 @dataclass
 class StepResult:
@@ -129,7 +131,8 @@ class LaserMaintenanceSchedulingEnv:
             raise ValueError(f"Unknown action: {action}")
 
         resource_penalty = max(0.0, 0.5 - resource_availability)
-        failure = risk_after_action > 0.82 and action in (0, 1)
+        failure_candidate = bool(risk_after_action > FAILURE_RISK_THRESHOLD)
+        failure = failure_candidate
         under_treatment_penalty = 0.0
         over_treatment_penalty = 0.0
         if decision_urgency >= 85 and action < 4:

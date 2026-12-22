@@ -87,6 +87,22 @@ downtime, maintenance cost, unnecessary action, review status, and provenance.
 The reward weights live in `SimulationConfig`; reward values therefore have
 meaning only inside this simulator.
 
+### Failure-candidate definition
+
+The post-action failure candidate is independent of the selected maintenance
+action:
+
+```text
+failure_candidate = risk_after_action > 0.82
+```
+
+`risk_after_action` is the residual risk remaining after action and resource
+constraints are applied. Resource blocking remains a separate operational
+outcome recorded in `resource_blocked`. Consequently, a blocked major or urgent
+action can receive `failure = true` when residual risk remains above the
+threshold. The boolean is a simulator reliability outcome, not a calibrated
+probability of physical failure.
+
 ### Audit outputs
 
 `hash_trace` serializes stable row values and creates a `previous_hash` /

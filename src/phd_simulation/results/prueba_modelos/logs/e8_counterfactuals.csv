@@ -1,0 +1,11 @@
+test_id,record_id,perturbed_feature,delta,baseline_urgency,counterfactual_urgency,baseline_action,counterfactual_action,expectation,passed
+0,case_11_0021_cycle_019,focal_position_error_mm,0.22,22.411380767822266,38.411380767822266,1,2,increase_should_not_reduce_action,True
+1,case_11_0026_cycle_002,shielding_gas_flow_l_min,-3.0,15.986563682556152,30.986563682556152,2,2,decrease_should_not_reduce_action,True
+2,case_11_0045_cycle_013,visual_defect_score,18.0,36.310462951660156,48.310462951660156,2,3,increase_should_not_reduce_action,True
+3,case_11_0029_cycle_018,vibration_rms,0.14,39.6563267116063,47.6563267116063,3,4,increase_should_not_reduce_action,True
+4,case_11_0045_cycle_005,lens_contamination_level,0.22,24.352828979492188,34.35282897949219,2,3,increase_should_not_reduce_action,True
+5,case_11_0021_cycle_015,focal_position_error_mm,0.22,18.634307861328125,34.634307861328125,1,1,increase_should_not_reduce_action,True
+6,case_11_0023_cycle_004,shielding_gas_flow_l_min,-3.0,42.08475613033583,57.08475613033583,3,4,decrease_should_not_reduce_action,True
+7,case_11_0029_cycle_008,visual_defect_score,18.0,30.88443946838379,42.88443946838379,3,3,increase_should_not_reduce_action,True
+8,case_11_0040_cycle_013,vibration_rms,0.14,36.53398465775187,44.53398465775187,3,3,increase_should_not_reduce_action,True
+9,case_11_0040_cycle_018,lens_contamination_level,0.22,36.52105608261408,46.52105608261408,3,4,increase_should_not_reduce_action,True
