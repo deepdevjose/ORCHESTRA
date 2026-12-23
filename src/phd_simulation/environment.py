@@ -61,10 +61,39 @@ def reward_terms(*, risk_after: float, downtime: float, cost: float, unnecessary
     }
 
 
+@dataclass
+class ResourceStock:
+    """Spare parts and technician time: maintenance consumes them and deliveries restore them gradually."""
+
+    level: float = 1.0
+    reorder_point: float = 0.5
+    delivery_delay: int = 6
+    refill_per_cycle: float = 0.08
+    cycles_to_delivery: int | None = None
+    refilling: bool = False
+
+    @staticmethod
+    def need(action: int, severity: float) -> float:
+        """Share of a full stock an action uses; a worse fault uses more."""
+        return {2: 0.10, 3: 0.22, 4: 0.35}.get(action, 0.0) * (0.5 + severity)
+
+    def advance(self, used: float) -> None:
+        self.level = max(0.0, self.level - used)
+        if self.cycles_to_delivery is not None:
+            self.cycles_to_delivery -= 1
+            if self.cycles_to_delivery <= 0:
+                self.cycles_to_delivery, self.refilling = None, True
+        elif self.refilling:
+            self.level = min(1.0, self.level + self.refill_per_cycle)
+            self.refilling = self.level < 1.0
+        elif self.level < self.reorder_point:
+            self.cycles_to_delivery = self.delivery_delay
+
+
 class LaserWeldingSchedulingEnv:
     """Stateful scheduling environment backed by one case trajectory at a time."""
 
-    def __init__(self, data: pd.DataFrame, reward_weights: dict[str, float], episode_length: int = 40, seed: int = 42, maintenance_delay: int = 0):
+    def __init__(self, data: pd.DataFrame, reward_weights: dict[str, float], episode_length: int = 40, seed: int = 42, maintenance_delay: int = 0, resource_stock: bool = False):
         if data.empty:
             raise ValueError("Scheduling environment received an empty dataset")
         self.data = data.sort_values(["case_id", "cycle"]).reset_index(drop=True)
@@ -72,6 +101,9 @@ class LaserWeldingSchedulingEnv:
         self.episode_length = int(episode_length)
         self.seed = int(seed)
         self.maintenance_delay = int(maintenance_delay)
+        self.resource_stock = bool(resource_stock)
+        self.stock: ResourceStock | None = None
+        self.last_blocked = False
         self.rng = np.random.default_rng(seed)
         self.case_ids = self.data["case_id"].drop_duplicates().tolist()
         self.case_frame = self.data.iloc[:0].copy()
@@ -89,6 +121,8 @@ class LaserWeldingSchedulingEnv:
         self.current_step = 0
         self.maintenance_age = 0.0
         self.deferred_steps = 0.0
+        self.stock = ResourceStock() if self.resource_stock else None
+        self.last_blocked = False
         return self.state()
 
     def current_row(self) -> pd.Series:
@@ -96,7 +130,12 @@ class LaserWeldingSchedulingEnv:
         if self.case_frame.empty:
             self.reset()
         index = min(self.current_step, len(self.case_frame) - 1)
-        return self.case_frame.iloc[index]
+        row = self.case_frame.iloc[index]
+        if self.stock is not None:
+            # The stock replaces the random per-cycle availability stored in the trajectory.
+            row = row.copy()
+            row["resource_availability"] = self.stock.level
+        return row
 
     def state(self) -> np.ndarray:
         """Return the normalized seven-variable observation vector."""
@@ -125,7 +164,8 @@ class LaserWeldingSchedulingEnv:
         uncertainty = float(row.get("uncertainty", 0.0))
         base_risk = np.clip(true_urgency / 100.0 + 0.004 * maintenance_age + 0.02 * deferred_steps, 0, 1.5)
         reduction = {0: 0.0, 1: 0.10, 2: 0.38, 3: 0.66, 4: 0.88}[action]
-        resource_blocked = bool(action >= 3 and resource < 0.42)
+        # With a stock, work the stock cannot cover is only partly done, like the existing scarce-resource rule.
+        resource_blocked = bool((action >= 3 and resource < 0.42) or resource < float(row.get("required_resources", 0.0)))
         if resource_blocked:
             reduction *= 0.55
         risk_after = float(np.clip(base_risk * (1 - reduction), 0, 1.5))
@@ -157,7 +197,13 @@ class LaserWeldingSchedulingEnv:
     def step(self, action: int) -> tuple[np.ndarray, float, bool, dict[str, object]]:
         """Apply an action and return next state, reward, completion, and trace info."""
         row = self.current_row()
+        if self.stock is not None:
+            required = self.stock.need(int(action), float(row["maintenance_urgency_score"]) / 100.0)
+            row["required_resources"] = required
         result = self.evaluate_action(row, int(action), self.reward_weights, self.maintenance_age, self.deferred_steps)
+        self.last_blocked = result.resource_blocked
+        if self.stock is not None:
+            self.stock.advance(min(required, self.stock.level))
         if int(action) >= 2 and not result.resource_blocked:
             self.maintenance_age = float(self.maintenance_delay)
             self.deferred_steps = float(self.maintenance_delay)

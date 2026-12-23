@@ -19,6 +19,30 @@ class SimulatorOptions:
     concept_drift: float = 0.0
     resource_availability_floor: float = 0.30
     maintenance_delay: int = 0
+    # Persistent, physically coupled sensor signals; False keeps the archived data.
+    realistic: bool = False
+
+
+class _Noise:
+    """Standard-normal noise: independent draws, or persistent AR(1) signals in realistic mode."""
+
+    def __init__(self, rng: np.random.Generator, realistic: bool):
+        self.rng = rng
+        self.realistic = realistic
+        self.fault = 0.0
+        self.state: dict[str, float] = {}
+
+    def __call__(self, name: str) -> float:
+        draw = float(self.rng.normal())
+        if not self.realistic:
+            return draw
+        # A healthy process drifts slowly; a growing fault makes it larger and more erratic.
+        fault = min(self.fault, 1.0)
+        memory = 0.95 - 0.35 * fault
+        previous = self.state.get(name)
+        value = draw if previous is None else memory * previous + float(np.sqrt(1 - memory**2)) * draw
+        self.state[name] = value
+        return value * (1 + fault)
 
 
 @dataclass(frozen=True)
@@ -31,9 +55,9 @@ class LatentRiskProfile:
     initial_fault_fraction: float
 
 
-def _latent_noise(rng: np.random.Generator, sd: float, bounded: bool) -> float:
-    noise = float(rng.normal(0, sd))
-    return float(np.clip(noise, -2 * sd, 2 * sd)) if bounded else noise
+def _latent_noise(noise: _Noise, name: str, sd: float, bounded: bool) -> float:
+    value = sd * noise(name)
+    return float(np.clip(value, -2 * sd, 2 * sd)) if bounded else value
 
 
 def _sigmoid(value: np.ndarray | float) -> np.ndarray | float:
@@ -55,6 +79,7 @@ def _scenario_for_case(index: int, n_cases: int, ood_fraction: float, rng: np.ra
 def _apply_sensor_noise(
     values: dict[str, float],
     rng: np.random.Generator,
+    noise: _Noise,
     noise_scale: float,
     missing_rate: float,
 ) -> tuple[dict[str, float], list[str]]:
@@ -62,10 +87,10 @@ def _apply_sensor_noise(
 
     noisy = dict(values)
     for name, value in values.items():
-        if name in {"cooling_system_alarm", "spatter_count"}:
+        if name in {"cooling_system_alarm", "spatter_count"} or (noise.realistic and name == "time_since_lens_cleaning_h"):
             continue
         scale = max(abs(value), 1.0) * noise_scale
-        noisy[name] = float(value + rng.normal(0.0, scale))
+        noisy[name] = float(value + scale * noise(f"sensor_{name}"))
 
     missing: list[str] = []
     if missing_rate > 0 and rng.random() < missing_rate:
@@ -191,22 +216,26 @@ def generate_laser_dataset(
             drift_rate = float(rng.uniform(*profile.drift_rate))
             initial_fault_fraction = profile.initial_fault_fraction
         phase = float(rng.uniform(0, 2 * np.pi))
+        noise = _Noise(rng, options.realistic)
+        noise.fault = fault_severity * initial_fault_fraction
+        cooling_alarm, cleaning_start = 0.0, 0.0
 
         for cycle in range(episode_length):
             progress = cycle / max(episode_length - 1, 1)
-            load = float(np.clip(0.52 + 0.22 * np.sin(phase + cycle / 8) + rng.normal(0, 0.045), 0.18, 0.98))
+            load = float(np.clip(0.52 + 0.22 * np.sin(phase + cycle / 8) + 0.045 * noise("load"), 0.18, 0.98))
             drift_multiplier = 1.0 + options.concept_drift * progress
             health = float(np.clip(
                 base_health + drift_rate * cycle * drift_multiplier + 0.035 * load
-                + _latent_noise(rng, 0.008, profile is not None), 0, 1.35
+                + _latent_noise(noise, "health", 0.008, profile is not None), 0, 1.35
             ))
             fault_fraction = (
                 initial_fault_fraction + (1 - initial_fault_fraction) * progress
                 if profile is not None else 0.45 + 0.55 * progress
             )
             hidden_fault = float(np.clip(
-                fault_severity * fault_fraction + _latent_noise(rng, 0.018, profile is not None), 0, 1.5
+                fault_severity * fault_fraction + _latent_noise(noise, "fault", 0.018, profile is not None), 0, 1.5
             ))
+            noise.fault = hidden_fault
 
             focal_fault = 0.0
             gas_fault = 0.0
@@ -227,23 +256,49 @@ def generate_laser_dataset(
                 gas_fault += 0.32 * hidden_fault
                 thermal_fault += 0.28 * hidden_fault
 
-            power = 1800 + 75 * rng.normal() + 220 * thermal_fault + 120 * load
-            speed = 35 + 2.8 * rng.normal() - 2.2 * thermal_fault + 4.0 * (load - 0.5)
-            focal_error = 0.06 + abs(0.035 * rng.normal()) + 0.10 * health + 0.42 * focal_fault
-            gas_flow = 18.0 + 0.8 * rng.normal() - 4.8 * gas_fault
-            melt_temp = 1450 + 55 * rng.normal() + 195 * (power / 1800 - 1) + 260 * thermal_fault + 65 * health
-            back_reflection = 0.30 + 0.035 * rng.normal() + 0.25 * lens_fault + 0.16 * focal_fault + 0.05 * health
-            plume = 0.40 + 0.045 * rng.normal() + 0.20 * gas_fault + 0.12 * lens_fault + 0.04 * health
-            spatter = max(0.0, rng.poisson(3.0 + 8.0 * thermal_fault + 4.0 * gas_fault + 2.0 * health))
-            vibration = abs(0.07 + 0.018 * rng.normal() + 0.32 * motion_fault + 0.05 * health)
-            path_error = abs(0.045 + 0.012 * rng.normal() + 0.19 * motion_fault + 0.025 * health)
-            bead_width = 2.0 + 0.06 * rng.normal() + 0.25 * focal_fault - 0.10 * (speed - 35) / 10
-            bead_height = 0.62 + 0.03 * rng.normal() + 0.12 * thermal_fault - 0.05 * gas_fault
-            porosity = np.clip(0.08 + 0.30 * gas_fault + 0.12 * thermal_fault + 0.08 * health + 0.03 * rng.normal(), 0, 1)
-            visual_defect = np.clip(5 + 3 * rng.normal() + 22 * focal_fault + 20 * gas_fault + 16 * motion_fault + 18 * lens_fault + 10 * health, 0, 100)
-            lens = np.clip(0.08 + 0.05 * rng.normal() + 0.48 * lens_fault + 0.12 * health, 0, 1)
-            cooling_alarm = float(rng.random() < np.clip(0.015 + 0.16 * thermal_fault + 0.03 * health, 0, 0.9))
-            cleaning_hours = max(0.0, 24 + 15 * rng.normal() + 90 * lens_fault + 34 * progress)
+            # The couplings added in realistic mode give plausible directions; they are not calibrated to a real cell.
+            power = 1800 + 75 * noise("power") + 220 * thermal_fault + 120 * load
+            # In realistic mode speed is a controlled value that follows power, with little noise of its own.
+            speed = 35 + (1.0 if options.realistic else 2.8) * noise("speed") - 2.2 * thermal_fault + 4.0 * (load - 0.5)
+            if options.realistic:
+                speed += 0.03 * (power - 1800)
+            focal_error = 0.06 + abs(0.035 * noise("focal")) + 0.10 * health + 0.42 * focal_fault
+            if options.realistic:
+                focal_error += 0.004 * max(speed - 35, 0)
+            gas_flow = 18.0 + 0.8 * noise("gas") - 4.8 * gas_fault
+            melt_temp = 1450 + 55 * noise("melt") + 195 * (power / 1800 - 1) + 260 * thermal_fault + 65 * health
+            if options.realistic:
+                melt_temp -= 4.0 * (speed - 35)  # faster travel puts less heat into the seam
+            back_reflection = 0.30 + 0.035 * noise("reflection") + 0.25 * lens_fault + 0.16 * focal_fault + 0.05 * health
+            plume = 0.40 + 0.045 * noise("plume") + 0.20 * gas_fault + 0.12 * lens_fault + 0.04 * health
+            spatter_rate = 3.0 + 8.0 * thermal_fault + 4.0 * gas_fault + 2.0 * health
+            if options.realistic:
+                plume += 0.0002 * (power - 1800)
+                spatter_rate += 0.01 * max(melt_temp - 1500, 0)
+                spatter = max(0.0, round(spatter_rate + 0.5 * np.sqrt(spatter_rate) * noise("spatter")))
+            else:
+                spatter = max(0.0, rng.poisson(spatter_rate))
+            vibration = abs(0.07 + 0.018 * noise("vibration") + 0.32 * motion_fault + 0.05 * health)
+            path_error = abs(0.045 + 0.012 * noise("path") + 0.19 * motion_fault + 0.025 * health)
+            bead_width = 2.0 + 0.06 * noise("width") + 0.25 * focal_fault - 0.10 * (speed - 35) / 10
+            if options.realistic:
+                bead_width += 0.0002 * (power - 1800)
+            bead_height = 0.62 + 0.03 * noise("height") + 0.12 * thermal_fault - 0.05 * gas_fault
+            porosity = np.clip(0.08 + 0.30 * gas_fault + 0.12 * thermal_fault + 0.08 * health + 0.03 * noise("porosity"), 0, 1)
+            visual_defect = np.clip(5 + 3 * noise("defect") + 22 * focal_fault + 20 * gas_fault + 16 * motion_fault + 18 * lens_fault + 10 * health, 0, 100)
+            if options.realistic:
+                visual_defect = np.clip(visual_defect + 20 * porosity, 0, 100)
+            lens = np.clip(0.08 + 0.05 * noise("lens") + 0.48 * lens_fault + 0.12 * health, 0, 1)
+            alarm_probability = np.clip(0.015 + 0.16 * thermal_fault + 0.03 * health, 0, 0.9)
+            if options.realistic:
+                # An alarm that fired tends to stay on for a few cycles.
+                cooling_alarm = float(rng.random() < (0.75 if cooling_alarm else 0.25 * alarm_probability))
+                if cycle == 0:
+                    cleaning_start = max(0.0, 24 + 15 * noise("cleaning") + 90 * lens_fault)
+                cleaning_hours = cleaning_start + cycle
+            else:
+                cooling_alarm = float(rng.random() < alarm_probability)
+                cleaning_hours = max(0.0, 24 + 15 * noise("cleaning") + 90 * lens_fault + 34 * progress)
 
             observed, missing_modalities = _apply_sensor_noise(
                 {
@@ -266,6 +321,7 @@ def generate_laser_dataset(
                     "time_since_lens_cleaning_h": cleaning_hours,
                 },
                 rng,
+                noise,
                 options.sensor_noise,
                 options.missing_modality_rate,
             )
@@ -279,7 +335,7 @@ def generate_laser_dataset(
                 + 0.08 * lens_fault
                 + 0.08 * motion_fault
                 + 0.05 * load
-                + _latent_noise(rng, 0.018, profile is not None),
+                + _latent_noise(noise, "hazard", 0.018, profile is not None),
                 0,
                 1.5,
             ))
@@ -303,7 +359,7 @@ def generate_laser_dataset(
                     "missing_modalities": "+".join(missing_modalities),
                     "production_load": load,
                     "resource_availability": float(rng.uniform(options.resource_availability_floor, 1.0)),
-                    "maintenance_cost_context": float(np.clip(0.35 + 0.45 * load + 0.08 * rng.normal(), 0.2, 1.0)),
+                    "maintenance_cost_context": float(np.clip(0.35 + 0.45 * load + 0.08 * noise("cost"), 0.2, 1.0)),
                     "latent_health": health,
                     "latent_fault_severity": hidden_fault,
                     "failure_hazard": failure_hazard,

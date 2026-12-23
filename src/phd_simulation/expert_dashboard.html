@@ -48,7 +48,7 @@
       <div class="card wear"><div class="muted">Cycles since last maintenance</div><div class="big" id="sinceMaintenance"></div><div class="muted">or since the shift started</div></div>
       <div class="card wear"><div class="muted">Cycles since last inspection</div><div class="big" id="sinceInspection"></div><div class="muted" id="inspections"></div></div>
       <div class="card"><div class="muted">Model urgency estimate (0–100)</div><div class="big" id="urgency"></div><div class="muted" id="uncertainty"></div></div>
-      <div class="card"><div class="muted">Production load / resources available</div><div class="big" id="context"></div><div class="warn" id="resource"></div></div>
+      <div class="card"><div class="muted">Production load / resources in stock</div><div class="big" id="context"></div><div class="muted" id="delivery"></div><div class="warn" id="resource"></div></div>
     </div>
 
     <div class="card">
@@ -69,7 +69,7 @@
       <p class="muted">Keys 0–4 also work. Longer maintenance stops production for longer and costs more.</p>
     </div>
 
-    <div class="card"><div class="muted">Sensor readings</div><table class="sensors" id="sensors"></table></div>
+    <div class="card"><div class="muted">Sensor readings, with their trend in this case</div><table class="sensors" id="sensors"></table></div>
   </section>
 
   <section id="done" class="card" hidden><h3>All cases are complete. Thank you.</h3></section>
@@ -97,6 +97,20 @@ async function post(url, body) {
   return data;
 }
 
+function sparkline(values) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", "90");
+  svg.setAttribute("height", "18");
+  const low = Math.min(...values), span = Math.max(...values) - low || 1;
+  const line = document.createElementNS(ns, "polyline");
+  line.setAttribute("points", values.map((v, i) => `${(90 * i) / 39},${16 - (14 * (v - low)) / span}`).join(" "));
+  line.setAttribute("fill", "none");
+  line.setAttribute("stroke", "#58a6ff");
+  svg.appendChild(line);
+  return svg;
+}
+
 function render(view) {
   current = view;
   $("login").hidden = true;
@@ -112,6 +126,8 @@ function render(view) {
   $("uncertainty").textContent = `model uncertainty ${(100 * o.uncertainty).toFixed(0)}%`;
   $("context").textContent = `${(100 * o.production_load).toFixed(0)}% / ${(100 * o.resource_availability).toFixed(0)}%`;
   $("resource").textContent = o.resource_availability < 0.42 ? "Low resources: major and urgent work would be only partly done." : "";
+  $("delivery").textContent = o.cycles_to_delivery !== null ? `delivery arrives in ${o.cycles_to_delivery} cycle(s)`
+    : o.refilling ? "delivery arriving, stock refilling" : "maintenance uses stock";
   const last = view.history[view.history.length - 1];
   $("blocked").textContent = last && last.blocked ? "Your last maintenance was only partly done for lack of resources, so the maintenance counter was not reset." : "";
   $("timeline").replaceChildren(...view.history.map((step) => {
@@ -124,6 +140,7 @@ function render(view) {
     const [label, unit, decimals] = LABELS[key];
     const row = document.createElement("tr");
     row.insertCell().textContent = label;
+    row.insertCell().appendChild(sparkline(view.trends[key]));
     row.insertCell().textContent = `${value.toFixed(decimals)} ${unit}`;
     return row;
   }));

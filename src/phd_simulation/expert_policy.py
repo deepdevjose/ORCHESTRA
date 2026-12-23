@@ -7,14 +7,13 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from .config import SimulationConfig
 from .environment import LaserWeldingSchedulingEnv
 from .maintenance_policy_study import episode_metrics, run_case
 from .policies import full_orchestra_policy, periodic_policy_factory, rule_based_policy
-from .prediction import fit_xgb_with_calibration
+from .prediction import FittedPredictor, fit_xgb_with_calibration
 from .runner import _enrich_for_evaluation
 from .simulator import SimulatorOptions, generate_laser_dataset
 
@@ -22,6 +21,16 @@ POLICY_FEATURES = [
     "predicted_urgency", "uncertainty", "cycles_since_maintenance", "cycles_since_inspection",
     "inspections_since_maintenance", "production_load", "resource_availability",
 ]
+# Action-responsive sensor trajectories and a resource stock; models are not mixed.
+DATA_MODEL = "realistic-v3"
+
+
+class IncompatibleDataModelError(ValueError):
+    """Raised when saved expert decisions come from a different simulation model."""
+
+
+class NoExpertDecisionsError(ValueError):
+    """Raised when no expert decisions have been collected yet."""
 
 
 @dataclass
@@ -44,27 +53,55 @@ class WearTracker:
 
 def load_cases(seed: int, config: SimulationConfig | None = None) -> pd.DataFrame:
     """Held-out ID and OOD cases with predictions from a model fitted on that seed's training cases."""
+    rows, _ = load_cases_with_predictor(seed, config)
+    return rows
+
+
+def load_cases_with_predictor(
+    seed: int,
+    config: SimulationConfig | None = None,
+) -> tuple[pd.DataFrame, FittedPredictor]:
+    """Load dashboard cases and return the fitted model for updating post-maintenance predictions."""
     config = config or SimulationConfig()
     data = generate_laser_dataset(
         n_cases=config.n_cases, episode_length=config.episode_length, seed=seed, ood_fraction=config.ood_fraction,
         options=SimulatorOptions(sensor_noise=config.sensor_noise,
-                                 resource_availability_floor=config.resource_availability_floor),
+                                 resource_availability_floor=config.resource_availability_floor, realistic=True),
         train_fraction=config.train_case_fraction, calibration_fraction=config.calibration_case_fraction,
     )
     predictor, _, _ = fit_xgb_with_calibration(
         data[data["split"] == "train"], data[data["split"] == "calibration"],
         seed=seed, folds=config.cv_folds, xgb_estimators=config.xgb_estimators,
     )
-    return pd.concat(
+    rows = pd.concat(
         [_enrich_for_evaluation(data[data["split"] == split], predictor, config.review_budget) for split in ("test", "ood")],
         ignore_index=True,
     )
+    return rows, predictor
 
 
 def load_decisions(folder: Path) -> pd.DataFrame:
-    records = [json.loads(line) for path in sorted(folder.glob("*.jsonl")) for line in path.read_text().splitlines()]
+    records: list[dict[str, object]] = []
+    incompatible_files: list[str] = []
+    for path in sorted(folder.glob("*.jsonl")):
+        file_records = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+        if any(record.get("data_model") != DATA_MODEL for record in file_records):
+            incompatible_files.append(path.name)
+        records.extend(file_records)
     if not records:
-        raise ValueError(f"No expert decisions found in {folder}.")
+        raise NoExpertDecisionsError(
+            f"No expert decisions found in {folder}. Collect decisions first with "
+            f"`python -m src.phd_simulation.expert_dashboard --sessions {folder}`."
+        )
+    if incompatible_files:
+        fresh_folder = "data/expert_sessions_realistic_v1"
+        files = ", ".join(incompatible_files)
+        raise IncompatibleDataModelError(
+            f"{folder} contains decisions from a different data model ({files}). They cannot be mixed "
+            f"with {DATA_MODEL}; keep these files unchanged and collect fresh decisions in a new folder. "
+            f"Run `python -m src.phd_simulation.expert_dashboard --sessions {fresh_folder}`, then train "
+            f"with `python -m src.phd_simulation.expert_policy --sessions {fresh_folder}`."
+        )
     return pd.DataFrame(records)
 
 
@@ -96,17 +133,18 @@ def train(decisions: pd.DataFrame, max_depth: int = 4, min_samples_leaf: int = 5
 
 def learned_actor(model):
     """Return an actor for ``run_case`` that tracks maintenance history like the dashboard does."""
-    tracker = WearTracker()
+    tracker, previous = WearTracker(), 0
 
     def act(env: LaserWeldingSchedulingEnv) -> int:
-        nonlocal tracker
+        nonlocal tracker, previous
         if env.current_step == 0:
             tracker = WearTracker()
+        else:
+            tracker.update(previous, env.last_blocked)
         row = env.current_row()
         values = {**vars(tracker), **{name: float(row[name]) for name in POLICY_FEATURES if name in row}}
-        action = int(model.predict(pd.DataFrame([values])[POLICY_FEATURES])[0])
-        tracker.update(action, blocked=action >= 3 and float(row["resource_availability"]) < 0.42)
-        return action
+        previous = int(model.predict(pd.DataFrame([values])[POLICY_FEATURES])[0])
+        return previous
 
     return act
 
@@ -116,7 +154,7 @@ def evaluate(model, rows: pd.DataFrame, config: SimulationConfig | None = None) 
     config = config or SimulationConfig()
     steps = []
     for split, frame in rows.groupby("split"):
-        env = LaserWeldingSchedulingEnv(frame, config.reward_weights, config.episode_length)
+        env = LaserWeldingSchedulingEnv(frame, config.reward_weights, config.episode_length, resource_stock=True)
         for case_id in env.case_ids:
             periodic = periodic_policy_factory(8)
             actors = {
@@ -133,11 +171,16 @@ def evaluate(model, rows: pd.DataFrame, config: SimulationConfig | None = None) 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sessions", type=Path, default=Path("data/expert_sessions"))
+    parser.add_argument("--sessions", type=Path, default=Path("data/expert_sessions"),
+                        help="Folder containing decisions from one data model; use a fresh folder after model changes")
     parser.add_argument("--evaluation-seed", type=int, default=401,
                         help="Fresh cases for the exploratory comparison; 0 skips it")
     args = parser.parse_args()
-    model, report = train(load_decisions(args.sessions))
+    try:
+        decisions = load_decisions(args.sessions)
+    except (IncompatibleDataModelError, NoExpertDecisionsError) as error:
+        parser.error(str(error))
+    model, report = train(decisions)
     import joblib
 
     joblib.dump(model, args.sessions / "expert_policy.joblib")
