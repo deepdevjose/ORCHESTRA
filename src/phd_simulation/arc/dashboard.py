@@ -26,8 +26,11 @@ class Fleet:
         self.cells = [Cell(seed+i, i >= 3) for i in range(6)]
         self.history = []
         self.warmup = []
+        self.initial_frames = []
         for _ in range(6):
-            self.warmup.append([o["orchestra_urgency"] for o in self.snapshot()])
+            frame = self.snapshot()
+            self.initial_frames.append(frame)
+            self.warmup.append([o["orchestra_urgency"] for o in frame])
             for cell in self.cells:
                 cell.advance(0, 10)
         if self.path.exists():
@@ -57,11 +60,20 @@ class Fleet:
 
     def view(self):
         public = {k: self.context[k] for k in ("version", "participant", "order", "audit")}
-        return dict(context=public, labels=LABELS, robots=self.snapshot(), actions=ACTIONS, staff=STAFF, warmup=self.warmup,
+        robots = self.snapshot()
+        frames = self.initial_frames + [e["before"] for e in self.history[-63:]] + [robots]
+        series = [[dict(cycle=r["cycle"], state=r["state"], urgency=r["orchestra_urgency"],
+                        **{k: r["sensors"][k] for k in ("current_a", "voltage_v", "wire_m_min")})
+                   for r in frame] for frame in frames[-64:]]
+        return dict(context=public, labels=LABELS, robots=robots, actions=ACTIONS, staff=STAFF, warmup=self.warmup,
+                    frames=series,
                     history=[dict(robot=e["human"]["robot"], action=e["human"]["action"],
+                                  rationale=e["human"].get("rationale", ""), timestamp=e["human"]["timestamp"],
+                                  score=e["human"]["human_urgency_score"], confidence=e["human"]["confidence"],
+                                  staff=e["human"]["staff"], recommended=e["before"][e["human"]["robot"]]["recommended_action"],
                                   outcomes=e["outcomes"], cycle=e["human"]["cycle"],
                                   urgency=[r["orchestra_urgency"] for r in e["before"]])
-                             for e in self.history[-24:]])
+                             for e in self.history[-64:]])
 
     def plan(self, before, human):
         cells = copy.deepcopy(self.cells)
@@ -92,6 +104,9 @@ class Fleet:
             raise ValueError("Los porcentajes deben estar entre 0 y 100")
         if payload["action"] not in range(len(ACTIONS)):
             raise ValueError("Acción desconocida")
+        rationale = payload.get("rationale", "")
+        if not isinstance(rationale, str) or len(rationale) > 300:
+            raise ValueError("Justificación inválida (máximo 300 caracteres)")
         return row
 
     def decide(self, payload):
@@ -99,7 +114,8 @@ class Fleet:
         row = self.validate(before, payload)
         human = {k: payload[k] for k in ("cycle", "robot", "action", "staff", "human_urgency_score", "confidence")}
         human.update(human_cycle=row["cycle"], human_review_available=True, human_decision_expired=False,
-                     consent=True, timestamp=datetime.now(timezone.utc).isoformat())
+                     consent=True, timestamp=datetime.now(timezone.utc).isoformat(),
+                     rationale=payload.get("rationale", "").strip())
         reviewed = assessment(row, human)
         paired = shadow(self.model, row, human) if self.model is not None else {}
         cells, outcomes = self.plan(before, human)
@@ -125,7 +141,10 @@ def server(fleet, port):
         def do_GET(self):
             if self.path == "/":
                 initial = json.dumps(fleet.view(), allow_nan=False).replace("<", "\\u003c")
-                self.reply(200, PAGE.read_bytes().replace(b"/*INITIAL*/null", initial.encode()), "text/html")
+                page = PAGE.read_bytes()
+                for ext in ("css", "js"):
+                    page = page.replace(f"/*{ext}*/".encode(), PAGE.with_suffix("." + ext).read_bytes())
+                self.reply(200, page.replace(b"/*INITIAL*/null", initial.encode()), "text/html")
             elif self.path == "/state":
                 self.reply(200, json.dumps(fleet.view()).encode())
             else:

@@ -36,10 +36,17 @@ def test_http_roundtrip(tmp_path):
         thread.start()
         try:
             url = f"http://127.0.0.1:{http.server_port}"
-            assert b"ORCHESTRA" in urlopen(url, timeout=5).read()
+            page = urlopen(url, timeout=5).read()
+            assert b"ORCHESTRA" in page and b"Human review queue" in page
+            assert b"/*INITIAL*/" not in page and b"function chart(" in page
             assert len(json.load(urlopen(url+"/state", timeout=5))["robots"]) == 6
-            request = Request(url+"/decide", json.dumps(payload()).encode(), {"Content-Type": "application/json"})
-            assert json.load(urlopen(request, timeout=5))["robots"][0]["cycle"] == 7
+            note = "</script><script>alert(1)</script>"
+            body = json.dumps(payload() | {"rationale": note}).encode()
+            request = Request(url+"/decide", body, {"Content-Type": "application/json"})
+            result = json.load(urlopen(request, timeout=5))
+            assert result["robots"][0]["cycle"] == 7
+            assert result["history"][-1]["rationale"] == note
+            assert note.encode() not in urlopen(url, timeout=5).read()
         finally:
             http.shutdown()
             thread.join()
@@ -102,3 +109,21 @@ def test_replay_intervention_whitelist(tmp_path):
     assert all(result[k] == row[k] for k in row)
     with pytest.raises(ValueError, match="stale"):
         assessment(row, review | dict(human_decision_expired=True))
+
+
+def test_dashboard_history_is_bounded_observable_and_replayable(tmp_path):
+    fleet = Fleet(tmp_path, "P09")
+    for invalid in ("x" * 301, 42):
+        with pytest.raises(ValueError):
+            fleet.decide(payload() | dict(rationale=invalid))
+    assert len(fleet.view()["frames"]) == 7
+    for cycle in range(6, 72):
+        fleet.decide(payload() | dict(cycle=cycle, action=0, staff=0, rationale="test"))
+    view = fleet.view()
+    assert len(view["history"]) == len(view["frames"]) == 64
+    assert [f[0]["cycle"] for f in view["frames"]] == list(range(9, 73))
+    for i, r in enumerate(view["frames"][-1]):
+        assert set(r) == {"cycle", "state", "urgency", "current_a", "voltage_v", "wire_m_min"}
+        assert r["current_a"] == view["robots"][i]["sensors"]["current_a"]
+    assert view["history"][-1]["rationale"] == "test"
+    assert Fleet(tmp_path, "P09").view() == view

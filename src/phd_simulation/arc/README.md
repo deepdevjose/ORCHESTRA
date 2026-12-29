@@ -173,6 +173,25 @@ primera entrada de PPO. Los probes no se usan para entrenar.
 
 ## Panel local
 
+[Vista inicial en Firefox](../../../results/arc_v2_sensitivity/dashboard.png).
+La flota mantiene tres robots nuevos y tres viejos. Las tarjetas muestran
+urgencia observable en puntos, corriente, tensión, alimentación de alambre,
+potencia aproximada en kW y aplazamientos. No se simula un termómetro ni
+se revela la salud interna. La cola incluye robots disponibles para revisión
+con urgencia ≥35. En 68 empieza el nivel alto. El operador puede seleccionar
+cualquier tarjeta, incluso sin alerta. Fleet abre las 17 señales del robot.
+
+Las gráficas de proceso muestran hasta 64 observaciones, incluidas las de
+arranque. La escala común expresa porcentajes de 510 A, 51 V, 25.5 m/min
+y 100 puntos de urgencia. Pasar el cursor muestra las unidades originales.
+Downtime acumula oportunidades sin pieza de todos los robots desde el
+arranque. La utilización de personal es la ocupación al inicio del ciclo.
+La confianza la aporta el revisor. Expert rationale admite hasta 300 caracteres
+opcionales y se guarda en human.rationale. Evitar datos personales.
+Sessions muestra las últimas 64 revisiones y sus consecuencias inmediatas.
+El panel conserva el controlador base v2, independiente del estudio de
+sensibilidad fuera de línea.
+
 Desde la raíz, ejecutar
 `python3 -m src.phd_simulation.arc.dashboard --participant P01`
 y abrir http://127.0.0.1:8766 . Opciones --order 5000 y --audit fijan el
