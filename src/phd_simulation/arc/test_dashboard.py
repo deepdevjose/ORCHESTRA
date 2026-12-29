@@ -1,0 +1,45 @@
+import json
+from threading import Thread
+from urllib.request import Request, urlopen
+
+import pytest
+
+from .dashboard import Fleet, server
+
+
+def payload():
+    return dict(cycle=6, robot=0, action=4, staff=3, human_urgency_score=0, confidence=75, consent=True)
+
+
+def test_replay_consent_expiry_and_resources(tmp_path):
+    fleet = Fleet(tmp_path, "P01")
+    for change in (dict(consent=False), dict(confidence=101), dict(staff=1), dict(cycle=5), dict(robot=-1)):
+        with pytest.raises(ValueError):
+            fleet.decide(payload() | change)
+    assert not fleet.path.exists()
+    fleet.decide(payload())
+    row = json.loads(fleet.path.read_text())
+    assert row["decision"] == 0 and len(row["before"]) == 6
+    assert row["outcomes"][0]["executed_action"] == 4
+    assert sum(r["crew_used"] for r in row["outcomes"]) <= 10
+    assert row["after"][0]["available"] <= 7
+    with pytest.raises(ValueError):
+        fleet.decide(payload())
+    assert Fleet(tmp_path, "P01").view() == fleet.view()
+    with pytest.raises(ValueError):
+        Fleet(tmp_path, "P01", audit=True)
+
+
+def test_http_roundtrip(tmp_path):
+    with server(Fleet(tmp_path, "P02"), 0) as http:
+        thread = Thread(target=http.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{http.server_port}"
+            assert b"ORCHESTRA" in urlopen(url, timeout=5).read()
+            assert len(json.load(urlopen(url+"/state", timeout=5))["robots"]) == 6
+            request = Request(url+"/decide", json.dumps(payload()).encode(), {"Content-Type": "application/json"})
+            assert json.load(urlopen(request, timeout=5))["robots"][0]["cycle"] == 7
+        finally:
+            http.shutdown()
+            thread.join()

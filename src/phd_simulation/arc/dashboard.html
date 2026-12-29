@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORCHESTRA · Revisión de arco</title>
+<style>
+:root{color-scheme:dark;--bg:#10171c;--panel:#19232b;--line:#374854;--text:#eff7fa;--dim:#adbec9;--accent:#68dfc1;--alert:#ffc16f}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#f0f4f5;--panel:white;--line:#c4cfd2;--text:#112a37;--dim:#4c646b;--accent:#006954;--alert:#913b00}}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui;margin:0 auto;padding:3vw;max-width:1440px}
+header,.context,.pair{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+header{letter-spacing:2px;color:var(--accent)}h1{font-size:clamp(24px,3vw,36px);margin-bottom:8px}h2{margin:0 0 14px;font-size:20px}
+small,label,.context,p{color:var(--dim)}small{font-size:13px}nav,main,dl{display:grid;gap:12px;margin:20px 0}
+nav{grid-template-columns:repeat(auto-fit,minmax(144px,1fr))}
+section,form,button,input,select{background:var(--panel);border:1px solid var(--line);color:inherit;border-radius:7px;padding:12px;font:inherit;min-width:0}
+section,form{padding:20px}button,input,select{min-height:44px}button{cursor:pointer;text-align:left}button:hover,button[aria-pressed=true]{border-color:var(--accent)}
+button[aria-pressed=true]{box-shadow:inset 0 3px var(--accent)}:focus-visible{outline:3px solid var(--alert)}
+strong,dd{font:600 16px monospace}strong{display:block;font-size:26px;margin-top:10px}
+svg{width:100%;display:block;color:var(--accent)}.alert,[role=alert]{color:var(--alert)}
+dl{grid-template-columns:repeat(auto-fit,minmax(148px,1fr))}dl div{border-top:1px solid var(--line);padding-top:8px}dt{color:var(--dim);font-size:14px}dd{margin:4px 0}
+label{display:block;margin:12px 0}input,select{display:block;width:100%;margin-top:5px;color:var(--text);background:var(--bg)}
+input[type=checkbox]{display:inline;width:20px;min-height:20px;vertical-align:middle}
+form button{width:100%;background:var(--accent);color:var(--bg);font-weight:bold;text-align:center}button:disabled{opacity:.45;cursor:default}
+.pair label{flex:1}li{padding:6px 0}output{color:var(--accent)}
+@media(min-width:930px){main{grid-template-columns:1fr 342px}nav{grid-template-columns:repeat(6,1fr)}}
+</style>
+<header><b>ORCHESTRA / ARC</b><small>SIASUN · SIMULACIÓN SINTÉTICA</small></header>
+<h1>Supervisión de soldadura</h1>
+<div class="context" id="context"></div>
+<nav id="fleet" aria-label="Seleccionar robot"></nav>
+<main><section><h2 id="title"></h2><div id="plot"></div><dl id="signals"></dl></section>
+<form id="decision"><h2>Revisión humana</h2><output id="advice"></output>
+<label>Acción<select id="action" required></select></label>
+<div class="pair"><label>Urgencia / 100<input id="score" required type="number" min="0" max="100"></label>
+<label>Confianza (%)<input id="confidence" required type="number" min="0" max="100"></label></div>
+<label>Personas solicitadas<input id="staff" required type="number" min="0" max="10"></label>
+<p>Tu decisión tiene prioridad. Los otros cinco robots siguen su recomendación si hay personal. La flota avanza un ciclo.</p>
+<label><input id="consent" type="checkbox" required> Acepto registrar localmente mi decisión y el estado de la flota con mi código de participante.</label>
+<button id="send">Registrar y avanzar</button>
+<div role="alert" id="error"></div></form></main>
+<section><h2>Últimas decisiones</h2><div id="log" aria-live="polite"></div></section>
+<script>
+const el=id=>document.getElementById(id)
+let data, selected=0
+const names=['Corriente · A','Voltaje · V','Alambre · m/min','Arco establecido','Soldando','Colisión','Contacto','Fuente lista','Error de fuente','Código de alarma','Servo','Programa','TCP X · mm','Desviación · mm','Potencia aprox. · W','Piezas','Ciclos sin servicio']
+const robot=i=>'R0'+(i+1)
+function render(){
+ const {robots,context,history,actions}=data, r=robots[selected]
+ el('context').textContent=[context.participant,'Ciclo '+r.cycle,'Personal libre '+r.available+'/10',
+   'Piezas '+robots.reduce((s,v)=>s+v.sensors.pieces,0)+' / '+context.order,
+   'En producción '+robots.filter(v=>v.sensors.welding).length+'/6',context.audit?'Auditoría próxima':'Operación normal'].join('   ·   ')
+ el('fleet').replaceChildren(...robots.map((v,i)=>{
+   const b=document.createElement('button')
+   b.type='button';b.setAttribute('aria-pressed',selected===i)
+   b.innerHTML='<b>'+robot(i)+'</b> · '+v.cohort+'<strong class="'+(v.orchestra_urgency>=68?'alert':'')+'">'+Math.round(v.orchestra_urgency)+'/100</strong><small>'+v.state+'</small>'
+   b.onclick=()=>{selected=i;render();el('fleet').children[i].focus()}
+   return b
+ }))
+ el('title').textContent=robot(selected)+'  /  '+r.state+'  ·  Carga '+Math.round(r.production_load*100)+'%'
+ const scores=data.warmup.concat(history.map(e=>e.urgency)).map(u=>u[selected]).slice(-24).concat(r.orchestra_urgency)
+ const points=scores.map((v,i)=>[i*24+6,106-v].join(',')).join(' ')
+ el('plot').innerHTML='<small>Urgencia Orchestra · '+scores.length+' ciclos · escala 0–100</small><svg viewBox="0 0 590 112" aria-label="Urgencia por ciclo"><path stroke="var(--line)" d="M0 6H590M0 56H590M0 106H590"/><polyline fill="none" stroke="currentColor" stroke-width="3" points="'+points+'"/><circle cx="'+(6+(scores.length-1)*24)+'" cy="'+(106-r.orchestra_urgency)+'" r="5" fill="currentColor"/></svg>'
+ el('signals').innerHTML=Object.values(r.sensors).map((v,i)=>'<div><dt>'+names[i]+'</dt><dd>'+Number(v.toFixed(3))+'</dd></div>').join('')
+ el('advice').textContent=r.busy?'Servicio en curso · '+r.busy+' ciclos pendientes':'XGBoost '+r.predicted_urgency.toFixed(1)+' · Orchestra '+r.orchestra_urgency.toFixed(1)+' → '+actions[r.recommended_action]+' · Personal '+r.recommended_staff
+ el('decision').reset()
+ el('action').innerHTML='<option value="">Seleccionar…</option>'+actions.map((a,i)=>'<option value="'+i+'">'+a+'</option>').join('')
+ el('send').disabled=!!r.busy
+ el('error').textContent=''
+ el('log').textContent=history.length?'':'Sin decisiones en esta sesión.'
+ for(const e of [...history].reverse().slice(0,6)){
+   const o=e.outcomes[e.robot], line=document.createElement('p')
+   line.textContent='Ciclo '+e.cycle+' · '+robot(e.robot)+' · '+actions[e.action]+' → '+(o.blocked?'Bloqueada':actions[o.executed_action])+' · '+o.state+' · '+o.pieces+' piezas'+(o.failure?' · Fallo':'')
+   el('log').append(line)
+ }
+}
+el('action').onchange=()=>{
+ const n=data.staff[el('action').value]||0
+ Object.assign(el('staff'),{min:n,max:n?10:0,value:n})
+}
+el('decision').onsubmit=async event=>{
+ event.preventDefault()
+ el('send').disabled=true
+ const body={cycle:data.robots[selected].cycle,robot:selected,action:+el('action').value,
+ staff:+el('staff').value,human_urgency_score:+el('score').value,confidence:+el('confidence').value,consent:el('consent').checked}
+ try{
+  const response=await fetch('/decide',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const result=await response.json()
+  if(!response.ok)throw Error(result.error)
+  data=result;render()
+ }catch(error){el('error').textContent=error.message;el('send').disabled=false}
+}
+data=/*INITIAL*/null
+render()
+</script></html>

@@ -77,3 +77,32 @@ policy.py ajusta XGBoost sobre las 17 señales de máquinas sintéticas con semi
 no es una probabilidad de avería validada. PPO recibe nueve observaciones
 normalizadas, en el orden de vector(). No se expone la salud, la deriva
 interna, el riesgo de referencia ni una etiqueta DEGRADED.
+
+## Panel local
+
+Desde la raíz, ejecutar
+`python3 -m src.phd_simulation.arc.dashboard --participant P01`
+y abrir http://127.0.0.1:8766 . Opciones --order 5000 y --audit fijan el
+contexto mostrado durante la sesión. Usar un código anónimo distinto por
+participante y escenario. El servidor se limita a localhost, un operador
+y un proceso por sesión. No hay mando de equipos físicos.
+
+Tras seis ciclos de arranque, cada decisión avanza la flota un ciclo. Se
+atiende primero al robot revisado y después por urgencia. Una inspección
+requiere una persona durante un ciclo. Preventivo, mayor y urgente necesitan
+2, 2 y 3 personas como mínimo durante 1, 2 y 3 ciclos respectivamente.
+Las personas vuelven al siguiente ciclo tras finalizar. Sin cupo se bloquea
+la acción. Continuar con riesgo se registra al elegir continuar frente a
+una alerta. Pausar interrumpe un ciclo. El objetivo de piezas y la auditoría
+son contexto para el experto, sin efecto automático en el controlador.
+
+data/arc_sessions/Pxx.jsonl queda fuera de Git. Cada línea contiene el
+contexto, la vista previa, elección, confianza, urgencia válida sólo en ese
+ciclo, hora UTC, personal solicitado, ejecución y siguiente estado de los
+seis robots. El historial permite seguir intervenciones de varios ciclos.
+Se reconstruye desde la semilla y se comprueban las transiciones al reiniciar.
+--ppo permite inferencia paralela con un modelo de arco local de confianza.
+ppo_shadow guarda las acciones antes y después de aplicar la urgencia humana.
+La ejecución respeta la elección humana y las restricciones de recursos.
+Conservar los archivos localmente y aplicar el protocolo de consentimiento
+del estudio antes de recoger datos de investigación.
