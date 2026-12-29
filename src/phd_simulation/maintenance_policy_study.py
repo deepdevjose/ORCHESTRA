@@ -181,7 +181,7 @@ def seed_steps(seed: int, config: SimulationConfig, protocol: dict, models: Path
     )
     enriched = {
         split: _enrich_for_evaluation(data[data["split"] == split], predictor, config.review_budget)
-        for split in ["train", *protocol["splits"]]
+        for split in ["calibration", *protocol["splits"]]
     }
 
     def ppo_actor(model):
@@ -190,7 +190,7 @@ def seed_steps(seed: int, config: SimulationConfig, protocol: dict, models: Path
     learned = {}
     for name, shaping in (("ppo_shaped", 1.0), ("ppo_unshaped", 0.0)):
         model, _ = train_ppo(
-            observable_only(enriched["train"]), reward_weights=config.reward_weights | {"shaping": shaping},
+            observable_only(enriched["calibration"]), reward_weights=config.reward_weights | {"shaping": shaping},
             episode_length=config.episode_length, seed=seed, total_timesteps=config.ppo_timesteps,
             model_path=models / f"{name}_seed_{seed}.zip",
         )

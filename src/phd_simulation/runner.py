@@ -139,7 +139,7 @@ def _evaluate_seed(seed: int, config: SimulationConfig, tables_dir: Path, traces
     traces_all = hash_trace(traces_all)
     summaries_all.to_csv(tables_dir / f"episode_metrics_seed_{seed}.csv", index=False)
     traces_all.to_csv(traces_dir / f"action_trace_seed_{seed}.csv", index=False)
-    return summaries_all, traces_all, evaluated, {"seed": seed, "cv": cv_df, "conformal_radius": radius, "predictor": predictor, "calibration": pd.DataFrame(calibration_rows)}
+    return summaries_all, traces_all, evaluated, {"seed": seed, "cv": cv_df, "conformal_radius": radius, "predictor": predictor, "ppo_fit": calibration, "calibration": pd.DataFrame(calibration_rows)}
 
 
 def _run_ablations(evaluated_by_seed: dict[int, pd.DataFrame], config: SimulationConfig, tables_dir: Path) -> pd.DataFrame:
@@ -351,12 +351,20 @@ def run(config: SimulationConfig, *, output_dir: str | Path | None = None, quick
     seed_traces: list[pd.DataFrame] = []
     seed_calibration_frames: list[pd.DataFrame] = []
     evaluated_by_seed: dict[int, pd.DataFrame] = {}
+    ppo_fit = {}
     for seed in config.seeds:
         summaries, traces, evaluated_seed, artifacts = _evaluate_seed(seed, config, dirs["tables"], dirs["logs"] / "traces")
         seed_summaries.append(summaries)
         seed_traces.append(traces)
         seed_calibration_frames.append(artifacts["calibration"])
         evaluated_by_seed[seed] = evaluated_seed
+        if config.run_ppo:
+            # Predictor fit, scheduler fit and final evaluation use distinct cases.
+            fit = artifacts["ppo_fit"].copy()
+            pred = artifacts["predictor"]
+            fit["predicted_urgency"] = pred.predict(fit)
+            fit["uncertainty"] = pred.uncertainty(fit, fit["predicted_urgency"].to_numpy())
+            ppo_fit[seed] = fit
     evaluation_for_ablation = evaluated_by_seed[config.seeds[0]]
     calibration_all = pd.concat(seed_calibration_frames, ignore_index=True)
     calibration_all.to_csv(dirs["tables"] / "e3_calibration_all_seeds.csv", index=False)
@@ -398,11 +406,14 @@ def run(config: SimulationConfig, *, output_dir: str | Path | None = None, quick
             ppo_models: list[str] = []
             for seed, seed_evaluation in evaluated_by_seed.items():
                 ppo_data = seed_evaluation.loc[seed_evaluation["distribution"] == "in_distribution"].copy()
+                ppo_data = ppo_data.assign(human_review_triggered=False)
+                if set(ppo_fit[seed].case_id).intersection(ppo_data.case_id):
+                    raise ValueError("PPO train/test case overlap")
                 if ppo_data.empty:
                     continue
                 model_path = dirs["models"] / f"ppo_scheduler_seed_{seed}.zip"
                 model, _ = train_ppo(
-                    ppo_data,
+                    ppo_fit[seed],
                     reward_weights=config.reward_weights,
                     episode_length=config.episode_length,
                     seed=seed,

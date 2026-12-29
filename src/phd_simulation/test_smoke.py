@@ -75,7 +75,7 @@ def test_phd_blocking_changes_risk_not_failure_eligibility():
 
 @pytest.mark.parametrize("action", range(5))
 def test_disabling_shaping_removes_only_urgency_action_terms(action):
-    row = pd.Series({"maintenance_urgency_score": 90.0, "uncertainty": 0.3})
+    row = pd.Series({"maintenance_urgency_score": 90.0, "predicted_urgency": 90.0, "uncertainty": 0.3})
     terms = reward_terms(
         risk_after=0.5, downtime=0.2, cost=0.1, unnecessary=False, uncertainty=0.3, failure=False,
         decision=90.0, action=action, weights={},

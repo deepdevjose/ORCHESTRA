@@ -54,3 +54,17 @@ esté conectada al controlador del robot.
 
 El nuevo escenario debe conservar su propia versión, calibración y sesiones.
 Los experimentos anteriores se reproducen con el commit de referencia.
+
+## Corrección de observaciones
+
+Los dos entornos láser usan decision.resolve_urgency. Una revisión válida
+del ciclo precede a Orchestra y al predictor. Se descarta el ajuste por
+ranking de lotes futuros. Para pruebas de dinámica sin predictor se devuelve
+50 con fuente unscored. El séptimo componente pasa a ser aplazamiento
+normalizado (edad normalizada a 100 en la ruta heredada). El consumo de stock
+usa urgencia resuelta. La etiqueta queda para consecuencias y aprendizaje
+supervisado. Se imputan ausencias con estadísticas de entrenamiento.
+runner y maintenance_policy_study ajustan PPO sobre casos de calibración
+separados del ajuste del predictor y del test. El comando heredado divide
+el subconjunto reservado en dos y elimina el proxy privilegiado del revisor.
+Reentrenar las políticas. Los pesos antiguos tenían semántica diferente.

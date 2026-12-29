@@ -8,6 +8,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
+from orchestra_laser.decision import resolve_urgency
 from orchestra_laser.failure_criterion import is_failure_candidate
 
 from .schema import ACTION_NAMES, OBSERVATION_NAMES
@@ -140,7 +141,7 @@ class LaserWeldingSchedulingEnv:
     def state(self) -> np.ndarray:
         """Return the normalized seven-variable observation vector."""
         row = self.current_row()
-        decision = float(row.get("orchestra_urgency", row.get("predicted_urgency", row["maintenance_urgency_score"])))
+        decision, _ = resolve_urgency(row)
         uncertainty = float(row.get("uncertainty", 0.0))
         return np.array([
             np.clip(decision / 100.0, 0, 1),
@@ -149,7 +150,7 @@ class LaserWeldingSchedulingEnv:
             np.clip(float(row.get("resource_availability", 0.8)), 0, 1),
             np.clip(self.maintenance_age / 40.0, 0, 1),
             np.clip(float(row.get("maintenance_cost_context", 0.5)), 0, 1),
-            np.clip(float(row.get("failure_hazard", 0.0)) + self.deferred_steps * 0.01, 0, 1),
+            np.clip(self.deferred_steps * 0.01, 0, 1),
         ], dtype=np.float32)
 
     @staticmethod
@@ -157,7 +158,7 @@ class LaserWeldingSchedulingEnv:
         """Evaluate one action without mutating the environment state."""
         if action not in ACTION_NAMES:
             raise ValueError(f"Unknown action: {action}")
-        decision = float(row.get("orchestra_urgency", row.get("predicted_urgency", row["maintenance_urgency_score"])))
+        decision, _ = resolve_urgency(row)
         true_urgency = float(row["maintenance_urgency_score"])
         load = float(row.get("production_load", 0.5))
         resource = float(row.get("resource_availability", 0.8))
@@ -198,7 +199,7 @@ class LaserWeldingSchedulingEnv:
         """Apply an action and return next state, reward, completion, and trace info."""
         row = self.current_row()
         if self.stock is not None:
-            required = self.stock.need(int(action), float(row["maintenance_urgency_score"]) / 100.0)
+            required = self.stock.need(int(action), resolve_urgency(row)[0] / 100.0)
             row["required_resources"] = required
         result = self.evaluate_action(row, int(action), self.reward_weights, self.maintenance_age, self.deferred_steps)
         self.last_blocked = result.resource_blocked
@@ -218,8 +219,8 @@ class LaserWeldingSchedulingEnv:
             "cycle": int(row["cycle"]),
             "scenario": row["scenario"],
             "maintenance_urgency_score": float(row["maintenance_urgency_score"]),
-            "predicted_urgency": float(row.get("predicted_urgency", row.get("maintenance_urgency_score", 0.0))),
-            "orchestra_urgency": float(row.get("orchestra_urgency", row.get("predicted_urgency", row.get("maintenance_urgency_score", 0.0)))),
+            "predicted_urgency": float(row.get("predicted_urgency", 50.0)),
+            "orchestra_urgency": resolve_urgency(row)[0],
             "uncertainty": float(row.get("uncertainty", 0.0)),
             "action": int(action),
             **result.__dict__,

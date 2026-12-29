@@ -375,12 +375,12 @@ def generate_laser_dataset(
     if risk_profiles is not None:
         # The crossed study assigns split and shift after generating latent cases.
         return frame
+    frame = _assign_case_splits(frame, seed, train_fraction, calibration_fraction)
     for column in FEATURE_COLUMNS:
         if frame[column].isna().any():
             # Missingness is retained in quality metadata, but a model-ready
             # copy is deterministic and uses train-time medians later.
-            frame[column] = frame[column].fillna(frame[column].median())
-    frame = _assign_case_splits(frame, seed, train_fraction, calibration_fraction)
+            frame[column] = frame[column].fillna(frame.loc[frame.split == "train", column].median()).fillna(0.0)
     return frame
 
 

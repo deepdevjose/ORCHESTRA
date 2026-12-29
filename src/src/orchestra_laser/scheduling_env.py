@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from .decision import resolve_urgency
 from .failure_criterion import is_failure_candidate
 
 
@@ -53,13 +54,13 @@ class LaserMaintenanceSchedulingEnv:
         row = self._row()
         return np.array(
             [
-                row.get("orchestra_urgency", row["maintenance_urgency_score"]) / 100.0,
+                resolve_urgency(row)[0] / 100.0,
                 row.get("uncertainty", 0.0),
                 row.get("production_load", 0.5),
                 row.get("resource_availability", 0.8),
                 min(self.time_since_maintenance / 60.0, 1.0),
                 row.get("maintenance_cost_context", 0.5),
-                row.get("process_instability_score", 0.0) / 100.0,
+                min(self.time_since_maintenance / 100.0, 1.0),
             ],
             dtype=float,
         )
@@ -81,7 +82,7 @@ class LaserMaintenanceSchedulingEnv:
 
     @staticmethod
     def evaluate_action(row: pd.Series, action: int, reward_weights: dict) -> StepResult:
-        decision_urgency = float(row.get("orchestra_urgency", row["maintenance_urgency_score"]))
+        decision_urgency = float(resolve_urgency(row)[0])
         true_urgency = float(row["maintenance_urgency_score"])
         production_load = float(row.get("production_load", 0.5))
         resource_availability = float(row.get("resource_availability", 0.8))

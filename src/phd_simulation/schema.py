@@ -57,7 +57,7 @@ OBSERVATION_NAMES: Final[tuple[str, ...]] = (
     "resource_availability",
     "maintenance_age",
     "maintenance_cost_context",
-    "failure_hazard",
+    "deferred_fraction",
 )
 
 REQUIRED_METADATA: Final[tuple[str, ...]] = (

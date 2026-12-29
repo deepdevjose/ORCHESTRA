@@ -23,19 +23,24 @@ from orchestra_laser.urgency import add_maintenance_urgency
 def build_orchestra_dataset(config: dict):
     """Prepare the legacy labelled and review-enriched scheduling dataset."""
     df = load_or_create_dataset(config)
-    df = clean_laser_welding_data(df, config["feature_columns"])
-    df = add_maintenance_urgency(df)
     df = add_scheduling_context(df, seed=int(config["random_seed"]))
     train_df, test_df = train_test_split(
         df,
         train_fraction=float(config["train_fraction"]),
         seed=int(config["random_seed"]),
     )
+    def prepare(frame):
+        return add_maintenance_urgency(clean_laser_welding_data(frame, config["feature_columns"]))
+
+    train_df = prepare(train_df)
+    scheduler, evaluation = train_test_split(test_df, train_fraction=0.5, seed=int(config["random_seed"]))
     agent = PredictiveAgent(config["feature_columns"])
     agent.fit(train_df)
-    predictions = agent.predict(test_df)
-    test_df = apply_orchestra_review(test_df, predictions, config)
-    return test_df, agent.model_name
+    def enrich(frame):
+        frame = prepare(frame)
+        return apply_orchestra_review(frame, agent.predict(frame), config)
+
+    return enrich(scheduler), enrich(evaluation), agent.model_name
 
 
 def main() -> None:
@@ -52,7 +57,7 @@ def main() -> None:
     paths = Paths()
     paths.ensure()
     config = load_config(paths.config)
-    data, predictive_model_name = build_orchestra_dataset(config)
+    data, evaluation, predictive_model_name = build_orchestra_dataset(config)
 
     env = GymLaserMaintenanceEnv(
         data=data,
@@ -77,7 +82,9 @@ def main() -> None:
     model_path = paths.models / "ppo_laser_maintenance_scheduler.zip"
     model.save(model_path)
 
-    metrics = evaluate_ppo_model(model, env, n_episodes=30)
+    test_env = GymLaserMaintenanceEnv(evaluation, config["reward_weights"],
+                                       int(config["episode_length"]), int(config["random_seed"]))
+    metrics = evaluate_ppo_model(model, test_env, n_episodes=30)
     metrics["policy"] = "stable_baselines3_ppo"
     metrics["predictive_model"] = predictive_model_name
     metrics["model_path"] = str(model_path)

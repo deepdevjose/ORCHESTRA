@@ -42,12 +42,11 @@ def apply_orchestra_review(df: pd.DataFrame, predictions: np.ndarray, config: di
     reviewed = []
     adjusted = []
     overrides = []
-    for pred, uncertainty, true_urgency in zip(
+    for pred, uncertainty in zip(
         out["predicted_urgency"],
         out["uncertainty"],
-        out["maintenance_urgency_score"],
     ):
-        result = agent.review(float(pred), float(uncertainty), float(true_urgency))
+        result = agent.review(float(pred), float(uncertainty))
         reviewed.append(result.reviewed)
         adjusted.append(result.adjusted_prediction)
         overrides.append(result.override)
