@@ -1,0 +1,35 @@
+{
+  "profile": "empirical",
+  "variant": "empirical",
+  "version": "arc-v2.sensitivity.1",
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55,
+    66
+  ],
+  "parameters": {
+    "holdout_every": 4,
+    "window_sha256": "4846b0c64d064b78c7fb91b3e8c3f7661ae7c327699b142f5c5be7644056a973"
+  },
+  "parent": "../manifest.json",
+  "probe_frames": 654,
+  "parent_sha256": "5446538a75a89615ac15e28a49fb9e95ccec06906783dd97fde508ff36f80543",
+  "hashes": {
+    "metrics.csv": "211dcd2f50e3e2630f5e9233cace847959442044800a6ea91bdc881063a19756",
+    "probes_11.csv": "acc4bdcf623eacf8e71238b0340ee3d75ea2ad4c5e5be664e4e4bf989751004a",
+    "probes_22.csv": "3ad0055b4362dbb25c98ccc17863da484702b2eaf03440fc42f4b05042ab7d31",
+    "probes_33.csv": "44ddd1528742a5120e9e24f46f9e2b871a842ca40540803eb33d6c82f14b8a40",
+    "probes_44.csv": "5c646d1eb715bd6ac705e93bb9da96a5e2ee3c3f33a0bd1862e97b9b01d50e59",
+    "probes_55.csv": "4eaa70e9dce8d97262ee4cfe18a8c89a097355d56b173edab01d6593abf4b3da",
+    "probes_66.csv": "912883872ec6e78e4f10577c43289a6cf918c57368c19fc4dd40cf9abab5f933",
+    "steps_11.csv.gz": "544f18032b5b0f76f1072bd3f5364405a45416230cc2ef4d4de75c480233b4e2",
+    "steps_22.csv.gz": "1bfef36d46210e8fc2475721411652814b372821fd5c9b7cbc3a9a2312401622",
+    "steps_33.csv.gz": "f8935d67a0ed88566027d952403e3912cdceae67f17fc43c800780a7214dc5ee",
+    "steps_44.csv.gz": "40eb8512e18007351fbc0989560a37544e76cc96bdbec0321202285059e07fd2",
+    "steps_55.csv.gz": "cdb63186d7cdc32c2316b0aff2593d07b1c49c6bf7af618f00d7d3b2d4e94032",
+    "steps_66.csv.gz": "3962dd69a69283d01051d1f7291d5d68e7db27ed929da8899ab50a19f4f433c8"
+  }
+}
