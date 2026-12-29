@@ -1,0 +1,423 @@
+{
+  "files": {
+    "calculated_deviation_of_actual_position_to_nominal_position.xlsx": {
+      "sha256": "b8a57454e9b0f0ccf105bbf8108b11d5718b3b4db4776f49aa188fbcd92a4fa9"
+    },
+    "ur5testresult_coldstart_fullspeed_payload4.5lb_1.csv": {
+      "sha256": "fcda4b4747bb760dae59e27b3ed470970fc706ea5c592e797b44a7ad6f0e60d6",
+      "rows": 7010,
+      "median_dt": 0.008000000000038199,
+      "nonincreasing": 0
+    },
+    "ur5testresult_coldstart_fullspeed_payload4.5lb_2.csv": {
+      "sha256": "b482f163e81214a73b27c9beaa7a15996ce685072e6f77ac428b96d2cf6388e7",
+      "rows": 6931,
+      "median_dt": 0.008000000000038199,
+      "nonincreasing": 0
+    },
+    "ur5testresult_coldstart_fullspeed_payload4.5lb_3 (1).csv": {
+      "sha256": "036efe90197d4bd8c5c44787c751dbfc4bfbdfd56575a67cb91e5a1580edf2b9",
+      "rows": 8799,
+      "median_dt": 0.008000000000038199,
+      "nonincreasing": 0
+    },
+    "ur5testresult_coldstart_fullspeed_payload4.5lb_3.csv": {
+      "sha256": "036efe90197d4bd8c5c44787c751dbfc4bfbdfd56575a67cb91e5a1580edf2b9",
+      "duplicate_of": "ur5testresult_coldstart_fullspeed_payload4.5lb_3 (1).csv"
+    },
+    "ur5testresult_coldstart_halfspeed_payload4.5lb_1.csv": {
+      "sha256": "aeff969d17525ba2c1f5563cf860f16688a5c3ba834c4d3cc9433054a838f01d",
+      "rows": 10322,
+      "median_dt": 0.007999999999981355,
+      "nonincreasing": 0
+    },
+    "ur5testresult_coldstart_halfspeed_payload4.5lb_2.csv": {
+      "sha256": "20c1cd5b3042161506ac1becd18cbc79e60f486a3153775a60e4d8980532737e",
+      "rows": 10359,
+      "median_dt": 0.008000000000038199,
+      "nonincreasing": 0
+    },
+    "ur5testresult_coldstart_halfspeed_payload4.5lb_3.csv": {
+      "sha256": "ebc5fa2fe3ff857ed77cc93c8a82b5191584d24e9a31d7cf36cb6a89563b83e4",
+      "rows": 10277,
+      "median_dt": 0.008000000000038199,
+      "nonincreasing": 0
+    },
+    "ur5testresult_fullspeed_payload1.6lb_1_1.csv": {
+      "sha256": "d4b160a0dd4ef0429e1fba627622f02c634caf9227e109fd2b51fcec3fed448d",
+      "rows": 8663,
+      "median_dt": 0.007999999999810825,
+      "nonincreasing": 0
+    },
+    "ur5testresult_fullspeed_payload1.6lb_2.csv": {
+      "sha256": "29f464afda53514de50995ab7c791537c054a19769eb596d9d63d8cf4ab0708c",
+      "rows": 6793,
+      "median_dt": 0.007999999999810825,
+      "nonincreasing": 0
+    },
+    "ur5testresult_fullspeed_payload1.6lb_3.csv": {
+      "sha256": "dc5dc6c0a6e093ce3bf06d39cd6a5ae310ea3d6f7afed57919fabfd82e10a482",
+      "rows": 6980,
+      "median_dt": 0.007999999999810825,
+      "nonincreasing": 0
+    },
+    "ur5testresult_fullspeed_payload4.5lb_1.csv": {
+      "sha256": "b33b6e0089544f29bc8ef614f7c11b582b6e756d1d6e60ec40d4bb27f98c2e15",
+      "rows": 6933,
+      "median_dt": 0.007999999999810825,
+      "nonincreasing": 0
+    },
+    "ur5testresult_fullspeed_payload4.5lb_2.csv": {
+      "sha256": "f533dd081cf7382ef762c6dd73e5fe3d227d6d023b2e7de0d3bddf7e56277523",
+      "rows": 6487,
+      "median_dt": 0.007999999999810825,
+      "nonincreasing": 0
+    },
+    "ur5testresult_fullspeed_payload4.5lb_3.csv": {
+      "sha256": "f6d0dcdfadc097492b9c97de42e130740fcbb1977470630315c4edc97d0d7d81",
+      "rows": 8354,
+      "median_dt": 0.007999999999810825,
+      "nonincreasing": 0
+    },
+    "ur5testresult_halfspeed_payload1.6lb_1.csv": {
+      "sha256": "646d81a7b5943b5cfbeae65cf1ea7cbcaad1044c0ab6d6b9ed039ce18814c156",
+      "rows": 7906,
+      "median_dt": 0.007999999999810825,
+      "nonincreasing": 0
+    },
+    "ur5testresult_halfspeed_payload1.6lb_3.csv": {
+      "sha256": "ff6d0480cce23b412890b9b1f36ad960de5108349214b95a7a864b603bd2fcfe",
+      "rows": 10440,
+      "median_dt": 0.007999999999810825,
+      "nonincreasing": 0
+    },
+    "ur5testresult_halfspeed_payload4.5lb_1.csv": {
+      "sha256": "d62b0e8af1960dcbb7dd8cfd4b15b92dd371da12b0156b535335d369fd92b017",
+      "rows": 10186,
+      "median_dt": 0.007999999999810825,
+      "nonincreasing": 0
+    },
+    "ur5testresult_halfspeed_payload4.5lb_2.csv": {
+      "sha256": "d67fca1266ab465f2edaab7df4c08f0ce4121a6b1d3c0df17d24ad9fe6e78b0e",
+      "rows": 9893,
+      "median_dt": 0.007999999999810825,
+      "nonincreasing": 0
+    },
+    "ur5testresult_halfspeed_payload4.5lb_3.csv": {
+      "sha256": "41e84c0ffcda0c7b9e6c961d774cbf88fd643b45ec2b59eeb703780239c1f70c",
+      "rows": 9884,
+      "median_dt": 0.007999999999810825,
+      "nonincreasing": 0
+    },
+    "data_log_2020-07-06_10-26-04.csv": {
+      "sha256": "b3cc56ae58d372fcfd545efe214f9de0b5922658f548322bfe2bea0db2318c6f",
+      "rows": 477799,
+      "median_dt": 0.009999999999990905,
+      "nonincreasing": 7
+    },
+    "data_log_2020-07-06_13-32-10.csv": {
+      "sha256": "7c43a516dd9d117bc63fbbf89bcad3d67071fabee06620f3eabdac0ab0b9f50c",
+      "rows": 362581,
+      "median_dt": 0.009999999999990905,
+      "nonincreasing": 9
+    },
+    "data_log_2020-07-30_10-27-44.csv": {
+      "sha256": "89d6e6bffef8ccb644b8cc2dc73da08008d33bce260daca6362c8649c247680e",
+      "rows": 220870,
+      "median_dt": 0.009999999999990905,
+      "nonincreasing": 0
+    },
+    "data_log_2020-07-30_11-16-52.csv": {
+      "sha256": "d8ae4d76243d224ef5efed82acc232ca106efda0fda4ad27967bafd994564a7c",
+      "rows": 289067,
+      "median_dt": 0.009999999999990905,
+      "nonincreasing": 2
+    },
+    "data_log_2020-07-30_12-18-15.csv": {
+      "sha256": "525e2125166227ac32893e7ecc8fcdbfd3f60024598e7b7584fdfae32d2fee66",
+      "rows": 267969,
+      "median_dt": 0.009999999999990905,
+      "nonincreasing": 0
+    },
+    "data_log_2020-07-31_09-14-16.csv": {
+      "sha256": "cfedd149601496ed66156d6679895c063f56b8813b6fd445c1721bea9b9f1aec",
+      "rows": 720049,
+      "median_dt": 0.010000000000005116,
+      "nonincreasing": 0
+    },
+    "welding_log_2020-07-29_08-43-29.xlsx": {
+      "sha256": "5bd65ca1ec2b9ca6e76d3fbf741cbed1eee13775ca4311defadb05882981266e",
+      "active": 5160,
+      "rows": 21017,
+      "median_dt": 0.0,
+      "nonincreasing": 18944
+    },
+    "welding_log_2020-07-29_09-00-26.xlsx": {
+      "sha256": "e771c894c01c1dd3c8224ef0cf74da7fe1de46e86fda629459efded92bd10b23",
+      "active": 7460,
+      "rows": 30743,
+      "median_dt": 0.0,
+      "nonincreasing": 28494
+    },
+    "welding_log_2020-07-29_09-04-37.xlsx": {
+      "sha256": "440c4855006256a11b5139af7f8a96bbc5ca25affd3677d2ea83fbae0bd72bfa",
+      "active": 5213,
+      "rows": 20744,
+      "median_dt": 0.0,
+      "nonincreasing": 18495
+    },
+    "welding_log_2020-07-29_09-18-41.xlsx": {
+      "sha256": "bc538c3e924a98f69e57f90cd31e28b2ee4380bb463571545f3bd533f9fbed56",
+      "active": 5213,
+      "rows": 20743,
+      "median_dt": 0.0,
+      "nonincreasing": 18494
+    },
+    "welding_log_2020-07-29_09-21-43.xlsx": {
+      "sha256": "39391763cb7feab7de75c12efd509061426d74695c944483d772a340a8719f1a",
+      "active": 5210,
+      "rows": 20741,
+      "median_dt": 0.0,
+      "nonincreasing": 18492
+    },
+    "welding_log_2020-07-29_09-23-50.xlsx": {
+      "sha256": "8307c363465f20b1692f5c9e751e671d68c8d67d8c3024017bc84eeba3f3cc9b",
+      "active": 6710,
+      "rows": 22242,
+      "median_dt": 0.0,
+      "nonincreasing": 19993
+    },
+    "welding_log_2020-07-29_09-26-48.xlsx": {
+      "sha256": "e52fc695cc2f62cebb042ae6af9f8f71257dfd0f34608cd10cfc37bebf282efe",
+      "active": 6745,
+      "rows": 22250,
+      "median_dt": 0.0,
+      "nonincreasing": 20000
+    },
+    "welding_log_2020-07-29_09-36-48.xlsx": {
+      "sha256": "f642c29078380d52e3f867f3cba766a6bc3e6532b8bcdca6dcf18ffe1dd48aac",
+      "active": 5160,
+      "rows": 20743,
+      "median_dt": 0.0,
+      "nonincreasing": 18493
+    },
+    "welding_log_2020-07-29_10-38-48.xlsx": {
+      "sha256": "0f0cc9467f10568443ff3ebf9c86a33eb97b343c6ff6fd5dca52de66fb0e2fd8",
+      "active": 5488,
+      "rows": 21017,
+      "median_dt": 0.0,
+      "nonincreasing": 18767
+    },
+    "welding_log_2020-07-29_11-17-04.xlsx": {
+      "sha256": "4bc95e3188ea5398339d5b6a875bf890decb6d3d073059201617304c506a471a",
+      "active": 5246,
+      "rows": 20743,
+      "median_dt": 0.0,
+      "nonincreasing": 18490
+    },
+    "welding_log_2020-07-29_11-17-57.xlsx": {
+      "sha256": "bcb68c1e240cd1d2e5ce7ef19571786236db48251d4344681f44e12641bbc67e",
+      "active": 7472,
+      "rows": 30743,
+      "median_dt": 0.0,
+      "nonincreasing": 28490
+    },
+    "welding_log_2020-07-29_11-19-11.xlsx": {
+      "sha256": "6abaebf3c0f05b233566dc554a445d0dead67c7a48fad14afffc97377b83bbb2",
+      "active": 6744,
+      "rows": 22241,
+      "median_dt": 0.0,
+      "nonincreasing": 19988
+    },
+    "welding_log_2020-07-29_11-22-09.xlsx": {
+      "sha256": "ebd27b6944393c6935171290ba7598c6b654136145d09e8c20eccd89f1bba8d7",
+      "active": 6753,
+      "rows": 22250,
+      "median_dt": 0.0,
+      "nonincreasing": 19997
+    },
+    "welding_log_2020-07-29_11-25-56.xlsx": {
+      "sha256": "1f5273408adfc677c40cef03359b933401495ff76af59de59b362c0817502c16",
+      "active": 5245,
+      "rows": 20742,
+      "median_dt": 0.0,
+      "nonincreasing": 18489
+    },
+    "welding_log_2020-07-29_11-40-07.xlsx": {
+      "sha256": "617ee269f3c1448cd0475568d2a675d7902ab00d972a570e9af28ff20961c80c",
+      "active": 5215,
+      "rows": 20740,
+      "median_dt": 0.0,
+      "nonincreasing": 18487
+    },
+    "welding_log_2020-07-29_13-14-53.xlsx": {
+      "sha256": "263b917bd35373ebf957ae75a959dfab37ce9b8eb0be6ed85b57864b8a7b5055",
+      "active": 7773,
+      "rows": 31018,
+      "median_dt": 0.0,
+      "nonincreasing": 28765
+    },
+    "welding_log_2020-07-29_13-22-27.xlsx": {
+      "sha256": "47a2d70068bef833f8d44a00c3a8da1b104d52d8ec778543723a7cb334cc583f",
+      "active": 5469,
+      "rows": 21017,
+      "median_dt": 0.0,
+      "nonincreasing": 18764
+    },
+    "welding_log_2020-07-29_13-29-21.xlsx": {
+      "sha256": "63b72655d413731bbdbe29bf39982d287a68f847713dee3843ba577925bf5835",
+      "active": 5240,
+      "rows": 20769,
+      "median_dt": 0.0,
+      "nonincreasing": 18516
+    },
+    "welding_log_2020-07-29_13-36-32.xlsx": {
+      "sha256": "b19631f1a9ef260ebdfcafae9f8c24292a5ea914f10ecb93f1177a2fa9c94668",
+      "active": 7963,
+      "rows": 31211,
+      "median_dt": 0.0,
+      "nonincreasing": 28950
+    },
+    "welding_log_2020-07-29_13-51-42.xlsx": {
+      "sha256": "2a5e121fdbf0196a40b9b4ff61b783131657490bbb0954bc13645c8d2c6d144c",
+      "active": 6713,
+      "rows": 22247,
+      "median_dt": 0.0,
+      "nonincreasing": 19986
+    },
+    "welding_log_2020-07-29_13-58-44.xlsx": {
+      "sha256": "04a16a0b28fb2d63592135c85c70ac0bbedbb731e64ae88e6686522fd4cdcd5d",
+      "active": 5536,
+      "rows": 21017,
+      "median_dt": 0.0,
+      "nonincreasing": 18756
+    },
+    "welding_log_2020-07-29_14-19-51.xlsx": {
+      "sha256": "325f821cf30d0101128f1cec68fba825cd9c1179cc04b3ef8b14591b85f07d9d",
+      "active": 5261,
+      "rows": 20742,
+      "median_dt": 0.0,
+      "nonincreasing": 18481
+    },
+    "welding_log_2020-07-29_14-23-06.xlsx": {
+      "sha256": "5c92bb85fd8ef2f7fbf527d285155f1f8849d25e7a15b315be1206421943f1a1",
+      "active": 5261,
+      "rows": 20742,
+      "median_dt": 0.0,
+      "nonincreasing": 18481
+    },
+    "welding_log_2020-07-30_12-25-14.xlsx": {
+      "sha256": "02062ee95cb8148f031acccf81f0768da2e29806404c44b4356e0334d0614803",
+      "active": 20740,
+      "rows": 20743,
+      "median_dt": 0.009999999999990905,
+      "nonincreasing": 10250
+    },
+    "welding_log_2020-07-30_12-28-17.xlsx": {
+      "sha256": "144959e9f18f58767dcce818efce5ef24414a4e7656a78fa177ebe61d610a128",
+      "active": 30661,
+      "rows": 30743,
+      "median_dt": 0.0,
+      "nonincreasing": 20743
+    },
+    "welding_log_2020-07-30_12-37-42.xlsx": {
+      "sha256": "778fc97797516951603332f9235697edbf48da4d3081437c5e9e4d688b71ca41",
+      "active": 21015,
+      "rows": 21018,
+      "median_dt": 0.0,
+      "nonincreasing": 11018
+    },
+    "welding_log_2020-07-30_12-40-09.xlsx": {
+      "sha256": "5bc79168be13b6c95379f212da24087c9317b927155ecc79b891a8338bcdc1f6",
+      "active": 21997,
+      "rows": 22000,
+      "median_dt": 0.0,
+      "nonincreasing": 12000
+    },
+    "welding_log_2020-07-30_12-52-05.xlsx": {
+      "sha256": "3522abe716be6301c044c7d0fc252b0106200cc1672ace28869aa9e41fd568e0",
+      "active": 20713,
+      "rows": 20741,
+      "median_dt": 0.0,
+      "nonincreasing": 10741
+    },
+    "welding_log_2020-07-30_13-04-05.xlsx": {
+      "sha256": "b681d788a8b54d6dc071f9177488423350c5296a69606ad14a7259b7e91b3f1b",
+      "active": 30711,
+      "rows": 30741,
+      "median_dt": 0.0,
+      "nonincreasing": 20741
+    }
+  },
+  "nist_delta_mm": [
+    0.15620499351813308,
+    0.16309506430300091,
+    0.18973665961010278,
+    0.1739798838946618,
+    0.145568164921976,
+    0.125643375224737
+  ],
+  "positive_rows": 112059,
+  "raw_quantiles": {
+    "V": {
+      "0.01": 16.68,
+      "0.5": 19.91,
+      "0.99": 21.67
+    },
+    "A": {
+      "0.01": 83.56666666666666,
+      "0.5": 150.06666666666666,
+      "0.99": 156.7
+    },
+    "m_min": {
+      "0.01": 3.3415999999999983,
+      "0.5": 8.22,
+      "0.99": 8.576666666666666
+    }
+  },
+  "seconds": 1144,
+  "mean": [
+    19.588990539820287,
+    149.55656349976647,
+    8.020408022848502
+  ],
+  "covariance": [
+    [
+      0.8251740846685593,
+      -1.1549142768405654,
+      0.22639175669735792
+    ],
+    [
+      -1.1549142768405654,
+      37.76821256474188,
+      1.9200259403864108
+    ],
+    [
+      0.22639175669735792,
+      1.9200259403864108,
+      0.38692931340228964
+    ]
+  ],
+  "correlation": [
+    [
+      1.0,
+      -0.20687773092920855,
+      0.40065632485503944
+    ],
+    [
+      -0.20687773092920855,
+      1.0,
+      0.5022593890615973
+    ],
+    [
+      0.40065632485503944,
+      0.5022593890615973,
+      1.0
+    ]
+  ],
+  "lag1": [
+    0.4603864699724222,
+    0.012773048675563012,
+    0.6533636375316855
+  ]
+}
