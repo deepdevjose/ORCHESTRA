@@ -1,0 +1,14 @@
+{
+  "version": "arc-v2.sensitivity.1",
+  "seeds": [11, 22, 33, 44, 55, 66],
+  "steps": 16384,
+  "test_start": 51000,
+  "cases_per_seed": 16,
+  "probe_start": 61000,
+  "probe_cases": 12,
+  "perturb_fraction": 0.05,
+  "signal_seed": 781,
+  "empirical": {"holdout_every": 4, "window_sha256": "4846b0c64d064b78c7fb91b3e8c3f7661ae7c327699b142f5c5be7644056a973"},
+  "mechanistic": {"voltage_feedback": 0.5},
+  "stress_test": {"positive": 0.24, "weak": 0.05, "null": 0.0, "negative": -0.45}
+}

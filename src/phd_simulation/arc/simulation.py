@@ -39,15 +39,19 @@ class Cell:
         """Internal synthetic residual risk index. Never transmit to the policy."""
         return min(1., self.wear ** 2 + .10 * self.load + .003 * self.deferred)
 
+    def process(self, drift):
+        """Active V, A and m/min. Sensitivity runs vary only this measurement layer."""
+        shift = np.array([2., 32., -2.]) * drift
+        load_effect = np.array([.5, 8., .6]) * (self.load - .7)
+        return MEAN + self.noise + shift + load_effect
+
     def signals(self):
         active = self.state in ACTIVE
         ready = self.state == "READY"
         drift = max(0., self.wear - .25) ** 2
         volts, amps, wire = np.zeros(3)
         if active:
-            shift = np.array([2., 32., -2.]) * drift
-            load_effect = np.array([.5, 8., .6]) * (self.load - .7)
-            volts, amps, wire = np.clip(MEAN + self.noise + shift + load_effect, 0., [51., 510., 25.5])
+            volts, amps, wire = np.clip(self.process(drift), 0., [51., 510., 25.5])
         deviation = POSITION * max(0., 1 + 6 * drift + self.position_noise) if active or ready else 0.
         values = (float(amps), float(volts), float(wire), int(active), int(active),
                   int(self.alarm == 6500), int(ready), int(active or ready),

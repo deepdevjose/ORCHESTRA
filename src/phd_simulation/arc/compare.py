@@ -75,10 +75,12 @@ class ArcEnv(gym.Env):
     def __init__(self, proxy=False):
         self.proxy = proxy
 
+    cell_factory = Cell
+
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         case = options["case"] if options else int(self.np_random.integers(TRAIN_CASES.start, TRAIN_CASES.stop))
-        self.cell = Cell(case, bool(case % 2))
+        self.cell = self.cell_factory(case, bool(case % 2))
         return self.read(), {}
 
     def read(self):

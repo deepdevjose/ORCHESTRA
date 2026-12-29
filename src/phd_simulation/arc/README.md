@@ -122,6 +122,55 @@ regla distinta (action_from_urgency a 35, 52, 68 y 84, con excepciones por
 ocupación, alarma y fase). En el panel la decisión humana sustituye esa
 recomendación para el robot elegido y también permite 5 pausar.
 
+## Sensibilidad de corriente y alambre en arc-v2
+
+[Resultados y limitaciones](../../../results/arc_v2_sensitivity/README.md).
+El experimento cambia únicamente `Cell.process` durante WELDING y HIGH_LOAD.
+La fábrica de ArcEnv conserva Cell por defecto. El dashboard, el XGBoost
+congelado, el contrato de señales y la dinámica de desgaste siguen en v2.
+Desde la raíz, con las dependencias anteriores y una ruta nueva, ejecutar
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python3 -m src.phd_simulation.arc.sensitivity /tmp/arc-study --workers 5
+python3 -m src.phd_simulation.arc.summarize /tmp/arc-study
+```
+
+Por defecto se reconstruye windows.csv a partir de data. También se puede
+poner una copia del CSV publicado en un directorio vacío antes del primer
+comando. Se validan las huellas del CSV y del inventario. Para explorar otra
+configuración usar `--config ruta.json` con una copia de sensitivity.json.
+Los nombres de los cuatro niveles identifican variantes de stress_test.
+La cadena literal `null` en los CSV se lee con `keep_default_na=False`.
+
+* **empirical** usa tripletas simultáneas de HYPERCOG en V, A y m/min.
+  Divide archivos elegibles ordenados, reservando índices 0, 4, 8, … para
+  evaluación. Muestrea con reemplazo tramos continuos equiprobables, sin
+  interpolación, hasta cubrir el episodio. El reloj avanza también fuera de
+  soldadura, donde se ocultan las muestras. Puede haber saltos entre tramos.
+  No añade deriva ni ajusta los tres canales a la carga sintética.
+* **mechanistic** propone consignas sintéticas de tensión, corriente y
+  alambre iguales a las medias v2 más (0.5, 8, 0.6) × (carga − 0.7). HIGH_LOAD
+  empieza en 0.8 y sigue la misma ley continua. Fuera de fase activa las
+  salidas son cero. Con deriva d y ruido AR v2, V = Vc + εV + 2d,
+  I = Ic × [1 + k × (Vc / max(V, 1) − 1)] + εI + 32d y
+  W = Wc + εW − 2d. k = 0.5 ensaya una compensación parcial de potencia.
+  Las consignas c nunca entran en PPO. Estas ecuaciones son hipótesis.
+* **stress_test** conserva la media, carga, deriva, varianzas, covarianzas con
+  voltaje y retardos de v2. Sustituye C[I,W] y C[W,I] por ρ σI σW. Exige
+  que C y C − D C D admitan Cholesky. Con las mismas normales y el orden
+  V, I, W sólo cambia W para la misma trayectoria de acciones. El flujo de
+  números aleatorios de planta permanece independiente. ρ describe residuos
+  estacionarios, mientras r_active se estima sobre los niveles observados.
+
+En cada variante las tres lecturas simuladas se limitan según el contrato
+y la potencia se deriva como V × I. Se entrena PPO desde cero con compare.fit.
+Los archivos steps contienen acción propuesta y ejecutada (vacía si se
+bloqueó), señales y urgencia previas, consecuencias y riesgo posterior.
+Los probes registran acciones propuestas sobre un banco común generado con
+Cell en orden de caso y ciclo, continuando salvo ante alarmas. En cada
+perturbación se recalculan potencia, XGBoost y urgencia. Sólo cambia la
+primera entrada de PPO. Los probes no se usan para entrenar.
+
 ## Panel local
 
 Desde la raíz, ejecutar
