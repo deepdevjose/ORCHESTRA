@@ -152,6 +152,18 @@ def _assign_case_splits(
     return out
 
 
+def reserve_scheduler_cases(frame: pd.DataFrame) -> pd.DataFrame:
+    """Split the held-out calibration pool by whole cases before either fit."""
+    if frame.case_id.isna().any() or frame.groupby("case_id").split.nunique().ne(1).any():
+        raise ValueError("Invalid or overlapping case partitions")
+    cases = sorted(frame.loc[frame.split == "calibration", "case_id"].unique())
+    if len(cases) < 2 or (frame.split == "ppo_fit").any():
+        raise ValueError("Need at least two fresh calibration cases to reserve PPO fitting data")
+    result = frame.copy()
+    result.loc[result.case_id.isin(cases[1::2]), "split"] = "ppo_fit"
+    return result
+
+
 def validate_dataset(frame: pd.DataFrame) -> dict[str, object]:
     """Return structural, finite-feature, scenario, split, and OOD checks."""
     missing_features = [column for column in FEATURE_COLUMNS if column not in frame.columns]

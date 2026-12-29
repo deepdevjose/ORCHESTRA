@@ -95,6 +95,33 @@ no es una probabilidad de avería validada. PPO recibe nueve observaciones
 normalizadas, en el orden de vector(). No se expone la salud, la deriva
 interna, el riesgo de referencia ni una etiqueta DEGRADED.
 
+### De la medición a la acción
+
+Los 17 campos de contract.FIELDS, en el orden de la tabla, alimentan
+policy.features y XGBoost. Todos afectan potencialmente a PPO por la ruta
+de urgencia. El contexto de planificación se añade por separado. Esta tabla
+es el contrato de policy.OBSERVATIONS, con índices desde cero.
+
+| Índice y campo | Entrada anterior a la acción | Transformación |
+|---|---|---|
+| 0 urgency | urgencia humana vigente del mismo ciclo, Orchestra, predicción XGBoost, por prioridad | dividir por 100. Orchestra usa max(predicción, 100 × warning) |
+| 1 warning | deviation_mm y alarm_code | 1 con alarma, si no limitar (desvío / mediana NIST − 1) / 3 a [0,1] |
+| 2 load | carga de producción conocida | fracción actual |
+| 3 free_staff | personal libre | dividir por 10 |
+| 4 service_age | service_age | dividir por 100 y saturar a 1 |
+| 5 deferred | contador de intentos y aplazamientos | dividir por 100 y saturar a 1 |
+| 6 alarm | alarm_code | 1 si distinto de cero |
+| 7 welding | welding | bit |
+| 8 busy | ciclos de trabajo pendientes | dividir por 3 |
+
+En compare.ArcEnv, PPO elige 0 continuar, 1 inspección, 2 preventivo,
+3 mayor o 4 urgente. Cell.advance resuelve el bloqueo, ejecuta y genera la
+consecuencia. El riesgo se usa después para recompensa y métricas. El proxy
+sólo interviene en el índice 0 con indicador proxy_used. El panel usa una
+regla distinta (action_from_urgency a 35, 52, 68 y 84, con excepciones por
+ocupación, alarma y fase). En el panel la decisión humana sustituye esa
+recomendación para el robot elegido y también permite 5 pausar.
+
 ## Panel local
 
 Desde la raíz, ejecutar
@@ -141,7 +168,9 @@ python3 -m src.phd_simulation.arc.replay /tmp/orchestra-pilot/arc_clean_11.zip
 compare requiere un directorio nuevo y guarda episodios, medias, manifiesto y
 pesos de arco. En cada semilla (11,22,33) se entrenan cuatro políticas CPU
 con 16384 pasos y se evalúan de modo determinista durante 64 ciclos. En láser
-el predictor usa entrenamiento, PPO usa calibración y la evaluación usa test.
+el predictor usa entrenamiento. Antes de calibrar, se reservan para PPO
+los casos de índice impar de la lista ordenada de casos de calibración
+(desde cero). Se calibra con los pares y se evalúa sólo sobre test.
 laser_original reconstruye el vector privilegiado anterior y el ajuste de
 revisión de lote como control negativo aislado. No reproduce los pesos ni
 la reutilización histórica del test. laser_clean excluye ambos canales. La

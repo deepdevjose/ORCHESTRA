@@ -52,3 +52,24 @@ def test_only_observable_inputs():
     assert vector(o)[0] == 0
     c.advance(2, 10)
     assert not c.signals()["power_w"] and c.age == 0
+
+def test_exact_actor_contract_and_hidden_state_boundary(monkeypatch):
+    from .policy import OBSERVATIONS, features
+
+    c = Cell(1, True)
+    c.advance(0, 10)
+    c.advance(0, 10)
+    frozen = c.signals()
+    o = observe(c, 7)
+    assert features(frozen | {"risk": 1000}) == list(frozen.values())
+    expected = [o["orchestra_urgency"] / 100, o["warning"], c.load, .7, .02, .01, 0, 1, 0]
+    assert len(OBSERVATIONS) == len(expected)
+    np.testing.assert_allclose(vector(o), expected)
+    # Hold the measured channels fixed while changing the unobservable state.
+    monkeypatch.setattr(c, "signals", lambda: frozen)
+    c.wear = 0.
+    c.rng = np.random.default_rng(909)
+    monkeypatch.setattr(c, "risk", lambda: pytest.fail("Risk read during inference"))
+    assert observe(c, 7) == o
+    with pytest.raises(ValueError):
+        vector(o | {"available": 11})

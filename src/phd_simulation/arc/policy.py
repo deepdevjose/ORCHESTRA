@@ -8,6 +8,10 @@ from orchestra_laser.decision import resolve_urgency
 from ..review import action_from_urgency
 from .simulation import Cell, POSITION, SIGNALS, STAFF
 
+OBSERVATIONS = ("urgency", "warning", "load", "free_staff", "service_age",
+                "deferred", "alarm", "welding", "busy")
+PREDICTOR_CASES = range(10000, 10064)
+
 
 def features(signals):
     return [signals[key] for key in SIGNALS]
@@ -16,7 +20,7 @@ def features(signals):
 @lru_cache(maxsize=1)
 def predictor():
     x, y = [], []
-    for seed in range(10000, 10064):
+    for seed in PREDICTOR_CASES:
         cell = Cell(seed, bool(seed % 2))
         for _ in range(80):
             x.append(features(cell.signals()))
@@ -49,9 +53,15 @@ def observe(cell, available):
 
 
 def vector(row):
-    urgency, _ = resolve_urgency(row)
+    urgency, source = resolve_urgency(row)
+    if source == "unscored":
+        raise ValueError("Missing valid arc urgency")
     sensors = row["sensors"]
-    return np.array([urgency / 100, row["warning"], row["production_load"], row["available"] / 10,
-                     min(1., sensors["service_age"] / 100), min(1., row["deferred_steps"] / 100),
-                     float(bool(sensors["alarm_code"])), sensors["welding"], row["busy"] / 3],
-                    dtype=np.float32)
+    values = dict(urgency=urgency / 100, warning=row["warning"], load=row["production_load"],
+                  free_staff=row["available"] / 10, service_age=min(1., sensors["service_age"] / 100),
+                  deferred=min(1., row["deferred_steps"] / 100), alarm=float(bool(sensors["alarm_code"])),
+                  welding=sensors["welding"], busy=row["busy"] / 3)
+    obs = np.asarray([values[name] for name in OBSERVATIONS], dtype=np.float32)
+    if not np.isfinite(obs).all() or np.any((obs < 0) | (obs > 1)):
+        raise ValueError("Observation outside normalized range")
+    return obs

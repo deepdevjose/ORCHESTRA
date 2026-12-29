@@ -31,3 +31,33 @@ def test_paired_pilot_accounting():
     assert arc.loc[arc.policy == "arc_clean", "proxy_reviews"].eq(0).all()
     means = pd.read_csv(archive / "means.csv", index_col="policy")
     pd.testing.assert_frame_equal(frame.groupby("policy")[means.columns].mean(), means)
+
+def test_cases_and_proxy_provenance():
+    from .compare import TRAIN_CASES, TEST_CASES, PREDICTOR_CASES
+
+    all_cases = [case for cases in (TRAIN_CASES, PREDICTOR_CASES, *TEST_CASES.values()) for case in cases]
+    assert len(set(all_cases)) == len(all_cases)
+    env = ArcEnv(proxy=True)
+    env.reset(options={"case": 31100})
+    used = False
+    for _ in range(12):
+        assert not any(k.startswith("human_") for k in env.row)
+        _, _, _, _, info = env.step(0)
+        assert "risk" not in info and "reviewed" not in info
+        used |= info["proxy_used"]
+    assert used
+
+
+def test_laser_fit_partition_is_disjoint_and_stable():
+    import pytest
+    from ..simulator import generate_laser_dataset, reserve_scheduler_cases
+
+    raw = generate_laser_dataset(n_cases=60, episode_length=5)
+    result = reserve_scheduler_cases(raw)
+    assert set(result.split) == {"train", "calibration", "ppo_fit", "test", "ood"}
+    assert result.groupby("case_id").split.nunique().eq(1).all()
+    shuffled = reserve_scheduler_cases(raw.sample(frac=1, random_state=7))
+    pd.testing.assert_series_equal(result.split, shuffled.sort_index().split)
+    raw.loc[0, "split"] = "train"
+    with pytest.raises(ValueError, match="overlapping"):
+        reserve_scheduler_cases(raw)

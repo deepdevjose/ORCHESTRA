@@ -23,7 +23,7 @@ from .policies import (
 )
 from .prediction import calibration_metrics, compare_models, feature_importance, fit_xgb_with_calibration, regression_metrics
 from .review import HumanReviewRouter, review_metrics
-from .simulator import SimulatorOptions, generate_laser_dataset, validate_dataset
+from .simulator import SimulatorOptions, generate_laser_dataset, reserve_scheduler_cases, validate_dataset
 from .stats import aggregate_metrics, bootstrap_difference_ci, mean_ci, paired_test
 
 
@@ -105,6 +105,8 @@ def _evaluate_seed(seed: int, config: SimulationConfig, tables_dir: Path, traces
         train_fraction=config.train_case_fraction,
         calibration_fraction=config.calibration_case_fraction,
     )
+    if config.run_ppo:
+        data = reserve_scheduler_cases(data)
     train = data.loc[data["split"] == "train"].copy()
     calibration = data.loc[data["split"] == "calibration"].copy()
     test = data.loc[data["split"] == "test"].copy()
@@ -139,7 +141,7 @@ def _evaluate_seed(seed: int, config: SimulationConfig, tables_dir: Path, traces
     traces_all = hash_trace(traces_all)
     summaries_all.to_csv(tables_dir / f"episode_metrics_seed_{seed}.csv", index=False)
     traces_all.to_csv(traces_dir / f"action_trace_seed_{seed}.csv", index=False)
-    return summaries_all, traces_all, evaluated, {"seed": seed, "cv": cv_df, "conformal_radius": radius, "predictor": predictor, "ppo_fit": calibration, "calibration": pd.DataFrame(calibration_rows)}
+    return summaries_all, traces_all, evaluated, {"seed": seed, "cv": cv_df, "conformal_radius": radius, "predictor": predictor, "ppo_fit": data.loc[data.split == "ppo_fit"], "calibration": pd.DataFrame(calibration_rows)}
 
 
 def _run_ablations(evaluated_by_seed: dict[int, pd.DataFrame], config: SimulationConfig, tables_dir: Path) -> pd.DataFrame:
@@ -316,6 +318,8 @@ def run(config: SimulationConfig, *, output_dir: str | Path | None = None, quick
         train_fraction=config.train_case_fraction,
         calibration_fraction=config.calibration_case_fraction,
     )
+    if config.run_ppo:
+        base = reserve_scheduler_cases(base)
     base.to_csv(dirs["data"] / "feature_vector.csv", index=False)
     base.to_csv(dirs["data"] / "raw_stream.csv", index=False)
     validation = validate_dataset(base)

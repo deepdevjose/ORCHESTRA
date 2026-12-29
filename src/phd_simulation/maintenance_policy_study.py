@@ -25,7 +25,7 @@ from .policies import (
 )
 from .prediction import fit_xgb_with_calibration
 from .runner import _enrich_for_evaluation
-from .simulator import SimulatorOptions, generate_laser_dataset
+from .simulator import SimulatorOptions, generate_laser_dataset, reserve_scheduler_cases
 
 PROJECT = Path(__file__).resolve().parents[2]
 DEFAULT_PROTOCOL = Path(__file__).with_name("maintenance_policy_v1.json")
@@ -175,13 +175,16 @@ def seed_steps(seed: int, config: SimulationConfig, protocol: dict, models: Path
         ),
         train_fraction=config.train_case_fraction, calibration_fraction=config.calibration_case_fraction,
     )
+    if not set(protocol["splits"]) <= {"test", "ood"}:
+        raise ValueError("Only held-out evaluation splits are allowed")
+    data = reserve_scheduler_cases(data)
     predictor, _, _ = fit_xgb_with_calibration(
         data[data["split"] == "train"], data[data["split"] == "calibration"],
         seed=seed, folds=config.cv_folds, xgb_estimators=config.xgb_estimators,
     )
     enriched = {
         split: _enrich_for_evaluation(data[data["split"] == split], predictor, config.review_budget)
-        for split in ["calibration", *protocol["splits"]]
+        for split in ["ppo_fit", *protocol["splits"]]
     }
 
     def ppo_actor(model):
@@ -190,7 +193,7 @@ def seed_steps(seed: int, config: SimulationConfig, protocol: dict, models: Path
     learned = {}
     for name, shaping in (("ppo_shaped", 1.0), ("ppo_unshaped", 0.0)):
         model, _ = train_ppo(
-            observable_only(enriched["calibration"]), reward_weights=config.reward_weights | {"shaping": shaping},
+            observable_only(enriched["ppo_fit"]), reward_weights=config.reward_weights | {"shaping": shaping},
             episode_length=config.episode_length, seed=seed, total_timesteps=config.ppo_timesteps,
             model_path=models / f"{name}_seed_{seed}.zip",
         )
@@ -223,7 +226,7 @@ def seed_steps(seed: int, config: SimulationConfig, protocol: dict, models: Path
                 actors["ppo_archived"] = (visible, archived)
             for name, (env, actor) in actors.items():
                 for step in run_case(env, case_id, actor):
-                    step["reviewed"] &= name not in NOT_A_REVIEW_CONSUMER
+                    step["reviewed"] &= name not in NOT_A_REVIEW_CONSUMER and not name.startswith("ppo_")
                     steps.append({"split": split, "policy": name, "seed": seed, **step})
     return pd.DataFrame(steps)
 
@@ -264,6 +267,7 @@ def run(output: Path, protocol: dict) -> dict:
 
     sources = [*sorted(Path(__file__).parent.glob("*.py")), PROJECT / "src/src/orchestra_laser/failure_criterion.py"]
     manifest = {
+        "scheduler_fit": "Sorted calibration cases at zero-based odd indices, excluded from predictor calibration",
         "study_version": protocol["study_version"], "protocol": protocol, "source_commit": commit,
         "source_clean": True, "resolved_config": config.to_dict(),
         "python": platform.python_version(),

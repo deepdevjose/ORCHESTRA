@@ -14,12 +14,14 @@ from ..config import SimulationConfig
 from ..ppo import make_gym_env
 from ..prediction import fit_xgb_with_calibration
 from ..runner import _enrich_for_evaluation
-from ..simulator import generate_laser_dataset
-from .policy import observe, vector
+from ..simulator import generate_laser_dataset, reserve_scheduler_cases
+from .policy import OBSERVATIONS, PREDICTOR_CASES, observe, vector
 from .simulation import Cell, PROFILE_PATH, VERSION
 
 HORIZON = 64
 SEEDS = (11, 22, 33)
+TRAIN_CASES = range(20000, 30000)
+TEST_CASES = {s: range(30000 + s * 100, 30012 + s * 100) for s in SEEDS}
 
 
 class LegacyControl(gym.ObservationWrapper):
@@ -37,22 +39,22 @@ def fit(env, seed, steps):
 
 
 def laser(seed, steps):
-    data = generate_laser_dataset(n_cases=60, episode_length=HORIZON, seed=seed)
+    data = reserve_scheduler_cases(generate_laser_dataset(n_cases=60, episode_length=HORIZON, seed=seed))
     train, cal, test = [data[data.split == name] for name in ("train", "calibration", "test")]
     predictor, _, _ = fit_xgb_with_calibration(train, cal, seed=seed, folds=3, xgb_estimators=45)
     weights = SimulationConfig().reward_weights
     for privileged in (True, False):
         def score(frame):
-            scored = _enrich_for_evaluation(frame, predictor)
             if privileged:
-                scored = scored.drop(columns="review_mode")  # restore offline review
-            return scored
+                return _enrich_for_evaluation(frame, predictor).drop(columns="review_mode")
+            pred = predictor.predict(frame)
+            return frame.assign(predicted_urgency=pred, uncertainty=predictor.uncertainty(frame, pred))
 
         def environment(frame):
             env = make_gym_env(frame, weights, HORIZON, seed)
             return LegacyControl(env) if privileged else env
 
-        model = fit(environment(score(cal)), seed, steps)
+        model = fit(environment(score(data[data.split == "ppo_fit"])), seed, steps)
         for case, frame in score(test).groupby("case_id"):
             env = environment(frame)
             obs, _ = env.reset()
@@ -66,7 +68,7 @@ def laser(seed, steps):
 
 
 class ArcEnv(gym.Env):
-    observation_space = gym.spaces.Box(0., 1., (9,), dtype=np.float32)
+    observation_space = gym.spaces.Box(0., 1., (len(OBSERVATIONS),), dtype=np.float32)
     action_space = gym.spaces.Discrete(5)
 
     def __init__(self, proxy=False):
@@ -74,27 +76,26 @@ class ArcEnv(gym.Env):
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
-        case = options["case"] if options else int(self.np_random.integers(20000, 30000))
+        case = options["case"] if options else int(self.np_random.integers(TRAIN_CASES.start, TRAIN_CASES.stop))
         self.cell = Cell(case, bool(case % 2))
         return self.read(), {}
 
     def read(self):
         c = self.cell
         self.row = observe(c, 10 - c.assigned)
-        self.reviewed = bool(self.proxy and c.cycle % 4 == 0 and self.row["sensors"]["welding"])
-        if self.reviewed:
-            # Counterfactual software check only, using visible workload and warning.
-            score = self.row["orchestra_urgency"] + (12 if c.load < .7 else -8)
-            self.row.update(human_review_available=True, human_cycle=c.cycle,
-                            human_urgency_score=float(np.clip(score, 0, 100)))
-        return vector(self.row)
+        self.proxy_used = bool(self.proxy and self.row["cycle"] % 4 == 0 and self.row["sensors"]["welding"])
+        obs = vector(self.row)
+        if self.proxy_used:
+            score = self.row["orchestra_urgency"] + (12 if self.row["production_load"] < .7 else -8)
+            obs[OBSERVATIONS.index("urgency")] = np.clip(score, 0, 100) / 100
+        return obs
 
     def step(self, action):
         c = self.cell
         out = c.advance(int(action), self.row["available"])
-        out.update(reviewed=self.reviewed, risk=c.risk())
+        out["proxy_used"] = self.proxy_used
         reward = (out["produced"] - out["downtime"] - .1 * out["crew_used"]
-                  - 10 * out["failure"] - 2 * out["risk"])
+                  - 10 * out["failure"] - 2 * c.risk())
         return self.read(), reward, False, c.cycle >= HORIZON, out
 
 
@@ -104,14 +105,14 @@ def arc(seed, steps, folder):
         model = fit(env, seed, steps)
         policy = "arc_proxy" if proxy else "arc_clean"
         model.save(folder / f"{policy}_{seed}")
-        for case in range(30000 + seed * 100, 30012 + seed * 100):
+        for case in TEST_CASES[seed]:
             obs, _ = env.reset(options={"case": case})
             results = []
             for _ in range(HORIZON):
                 action = int(model.predict(obs, deterministic=True)[0])
                 obs, _, _, _, info = env.step(action)
                 results.append([info["downtime"], info["failure"], info["executed_action"] in (2, 3, 4),
-                                info["risk"], info["produced"], info["crew_used"], info["reviewed"]])
+                                env.cell.risk(), info["produced"], info["crew_used"], info["proxy_used"]])
             yield dict(seed=seed, case=str(case), old=bool(case % 2), policy=policy,
                        **dict(zip(("downtime", "failures", "maintenance", "risk_sum", "pieces",
                                    "person_cycles", "proxy_reviews"), np.sum(results, axis=0))))
@@ -134,6 +135,10 @@ def run(folder, steps):
     summary.to_csv(folder / "means.csv")
     print(summary.to_string())
     manifest = dict(steps=steps, seeds=SEEDS, horizon=HORIZON, human_sessions=0, version=VERSION,
+                    arc_xgb=[PREDICTOR_CASES.start, PREDICTOR_CASES.stop - 1],
+                    arc_ppo=[TRAIN_CASES.start, TRAIN_CASES.stop - 1],
+                    arc_test={s: list(cases) for s, cases in TEST_CASES.items()},
+                    laser_ppo="odd indices of sorted calibration cases removed before calibration",
                     profile_sha256=hashlib.sha256(PROFILE_PATH.read_bytes()).hexdigest(),
                     simulations=["laser", "synthetic_arc"], review="scripted proxy only")
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
