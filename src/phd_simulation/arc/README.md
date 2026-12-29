@@ -106,3 +106,44 @@ ppo_shadow guarda las acciones antes y después de aplicar la urgencia humana.
 La ejecución respeta la elección humana y las restricciones de recursos.
 Conservar los archivos localmente y aplicar el protocolo de consentimiento
 del estudio antes de recoger datos de investigación.
+
+## Reproducción del piloto
+
+Desde la raíz, Python 3.15.3, NumPy 2.5.5, pandas 3.1.2, scikit-learn 1.10.0,
+XGBoost 3.5.0, Gymnasium 1.4.0, Stable-Baselines3 2.9.2 y PyTorch 2.16.0
+en la ejecución de referencia.
+
+```bash
+python3 -m pytest -q src/phd_simulation experiments/perlin_issue07/test_compare.py
+python3 -m src.phd_simulation.arc.validate
+python3 -m src.phd_simulation.arc.compare /tmp/orchestra-pilot
+python3 -m src.phd_simulation.arc.dashboard --participant P01 --ppo /tmp/orchestra-pilot/arc_clean_11.zip
+python3 -m src.phd_simulation.arc.replay /tmp/orchestra-pilot/arc_clean_11.zip
+```
+
+compare requiere un directorio nuevo y guarda episodios, medias, manifiesto y
+pesos de arco. En cada semilla (11,22,33) se entrenan cuatro políticas CPU
+con 16384 pasos y se evalúan de modo determinista durante 64 ciclos. En láser
+el predictor usa entrenamiento, PPO usa calibración y la evaluación usa test.
+laser_original reconstruye el vector privilegiado anterior y el ajuste de
+revisión de lote como control negativo aislado. No reproduce los pesos ni
+la reutilización histórica del test. laser_clean excluye ambos canales. La
+diferencia no aísla el efecto individual de cada uno.
+
+En arco se evalúa una celda a la vez, con 10 personas y sin competencia.
+Las semillas de PPO en entrenamiento [20000,30000) y evaluación [31100,33312)
+son disjuntas. Se emparejan seis nuevas y seis viejas por semilla. El reward
+es producción menos downtime, 0.1 por persona-ciclo, 10 por fallo y dos veces
+el riesgo interno. arc_proxy modifica sólo la urgencia durante soldadura cada
+cuatro ciclos (+12 si carga <0.7, −8 en otro caso). Es una regla de prueba
+arbitraria, sin decisiones de participantes. La revisión humana efectiva se
+evalúa por separado mediante replay, que contrasta dos predicciones de acción
+sobre cada estado registrado. El cambio de acción no estima resultados
+contrafactuales ni causalidad. Pausar es una opción exclusiva del humano.
+
+No comparar magnitudes de downtime o riesgo entre dominios. En arco se
+cuentan ciclos improductivos y eventos nuevos. En láser el downtime es una
+penalización fraccionaria y el fallo es una superación por ciclo del umbral.
+validate mide cambios relativos de potencia en el láser heredado y V×A
+durante producción de arco hasta el primer fallo o 64 ciclos. No son la misma
+magnitud física. Ninguna comparación valida fidelidad industrial.

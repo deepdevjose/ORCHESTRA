@@ -43,3 +43,17 @@ def test_http_roundtrip(tmp_path):
         finally:
             http.shutdown()
             thread.join()
+
+def test_review_changes_policy_input(tmp_path):
+    from .replay import evaluate
+
+    class Stub:
+        def predict(self, obs, deterministic):
+            return int(obs[0] > 0), None
+
+    model = Stub()
+    assert evaluate(model, tmp_path)["status"] == "no_arc_reviews"
+    fleet = Fleet(tmp_path, "P03", model=model)
+    fleet.decide(payload())
+    assert fleet.history[0]["ppo_shadow"] == [1, 0]
+    assert evaluate(model, tmp_path)["changed"] == 1

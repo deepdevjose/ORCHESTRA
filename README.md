@@ -1,4 +1,11 @@
-﻿# ORCHESTRA Laser Welding
+﻿# ORCHESTRA
+
+The [SIASUN arc-welding pilot](src/phd_simulation/arc/README.md) includes a
+six-robot review dashboard, synthetic simulation, auxiliary data profile and
+PPO comparisons. See the [migration audit](docs/audit/siasun.md) for the
+observation boundary and changes since d0e80a8.
+
+## Historical laser-welding study
 
 I use [`Index.md`](Index.md) as the English map of the validation plan, source code, archived results, figures, traces, and delivery context.
 

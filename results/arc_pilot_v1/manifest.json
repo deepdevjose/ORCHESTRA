@@ -1,0 +1,16 @@
+{
+  "steps": 16384,
+  "seeds": [
+    11,
+    22,
+    33
+  ],
+  "horizon": 64,
+  "human_sessions": 0,
+  "profile_sha256": "d9c03f120f3a31a066720bdaa7a6e45e060bb69f2538d87d996fbf67eefb7114",
+  "simulations": [
+    "laser",
+    "synthetic_arc"
+  ],
+  "review": "scripted proxy only"
+}
