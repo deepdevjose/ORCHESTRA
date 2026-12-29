@@ -8,7 +8,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from orchestra_laser.decision import resolve_urgency
-from .policy import observe, vector
+from .policy import observe
+from .shadow import assessment, load_model, shadow
 from .contract import LABELS
 from .simulation import ACTIONS, STAFF, VERSION, Cell
 
@@ -32,8 +33,17 @@ class Fleet:
         if self.path.exists():
             for line in self.path.read_text().splitlines():
                 event = json.loads(line)
-                if event["context"] != self.context or event["before"] != self.snapshot():
+                if (event["context"] != self.context or event["before"] != self.snapshot()
+                        or event["warmup"] != self.warmup):
                     raise ValueError("Session mismatch. Choose another participant or restore configuration.")
+                human = event["human"]
+                row = self.validate(event["before"], human)
+                if event["decision"] != resolve_urgency(assessment(row, human))[0]:
+                    raise ValueError("Recorded urgency mismatch")
+                if self.model is not None and "ppo_shadow" in event:
+                    for key, value in shadow(self.model, row, human).items():
+                        if event.get(key) != value:
+                            raise ValueError("PPO shadow or checkpoint mismatch")
                 cells, outcomes = self.plan(event["before"], event["human"])
                 if outcomes != event["outcomes"] or self.snapshot(cells) != event["after"]:
                     raise ValueError("Incompatible simulation history")
@@ -68,28 +78,33 @@ class Fleet:
             outcomes[i] = outcome
         return cells, outcomes
 
-    def decide(self, payload):
+    @staticmethod
+    def validate(before, payload):
         fields = ("cycle", "robot", "action", "staff", "human_urgency_score", "confidence")
         if not isinstance(payload, dict) or any(type(payload.get(k)) is not int for k in fields):
             raise ValueError("Se requieren valores enteros")
-        human = {k: payload[k] for k in fields}
-        if payload.get("consent") is not True or human["robot"] not in range(6):
+        if payload.get("consent") is not True or payload["robot"] not in range(6):
             raise ValueError("Revisa consentimiento y robot")
-        before = self.snapshot()
-        row = before[human["robot"]]
-        if human["cycle"] != row["cycle"] or row["busy"]:
+        row = before[payload["robot"]]
+        if payload["cycle"] != row["cycle"] or row["busy"]:
             raise ValueError("Ciclo vencido o servicio en curso")
-        if not all(0 <= human[k] <= 100 for k in fields[-2:]):
+        if not all(0 <= payload[k] <= 100 for k in fields[-2:]):
             raise ValueError("Los porcentajes deben estar entre 0 y 100")
+        if payload["action"] not in range(len(ACTIONS)):
+            raise ValueError("Acción desconocida")
+        return row
+
+    def decide(self, payload):
+        before = self.snapshot()
+        row = self.validate(before, payload)
+        human = {k: payload[k] for k in ("cycle", "robot", "action", "staff", "human_urgency_score", "confidence")}
         human.update(human_cycle=row["cycle"], human_review_available=True, human_decision_expired=False,
                      consent=True, timestamp=datetime.now(timezone.utc).isoformat())
-        reviewed = row | human
+        reviewed = assessment(row, human)
+        paired = shadow(self.model, row, human) if self.model is not None else {}
         cells, outcomes = self.plan(before, human)
         event = dict(context=self.context, before=before, human=human, outcomes=outcomes, warmup=self.warmup,
-                     decision=resolve_urgency(reviewed)[0], after=self.snapshot(cells))
-        if self.model is not None:
-            event["ppo_shadow"] = [int(self.model.predict(vector(obs), deterministic=True)[0])
-                                   for obs in (row, reviewed)]
+                     decision=resolve_urgency(reviewed)[0], after=self.snapshot(cells), **paired)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(event, allow_nan=False) + "\n")
@@ -144,8 +159,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     model = None
     if args.ppo:
-        from stable_baselines3 import PPO
-        model = PPO.load(args.ppo, device="cpu")
+        model = load_model(args.ppo)
     fleet = Fleet(args.folder, args.participant, order=args.order, audit=args.audit, model=model)
     with server(fleet, args.port) as http:
         print(f"http://127.0.0.1:{http.server_port}", flush=True)

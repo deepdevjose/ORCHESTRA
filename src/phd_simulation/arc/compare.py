@@ -17,6 +17,7 @@ from ..runner import _enrich_for_evaluation
 from ..simulator import generate_laser_dataset, reserve_scheduler_cases
 from .policy import OBSERVATIONS, PREDICTOR_CASES, observe, vector
 from .simulation import Cell, PROFILE_PATH, VERSION
+from .shadow import model_contract
 
 HORIZON = 64
 SEEDS = (11, 22, 33)
@@ -104,6 +105,7 @@ def arc(seed, steps, folder):
         env = ArcEnv(proxy)
         model = fit(env, seed, steps)
         policy = "arc_proxy" if proxy else "arc_clean"
+        model.arc_contract = model_contract()
         model.save(folder / f"{policy}_{seed}")
         for case in TEST_CASES[seed]:
             obs, _ = env.reset(options={"case": case})

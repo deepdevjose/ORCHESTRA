@@ -3,24 +3,29 @@ import argparse
 import json
 from pathlib import Path
 
-from .dashboard import VERSION
-from .policy import vector
+from .dashboard import Fleet, VERSION
+from .shadow import load_model, shadow
 
 
 def evaluate(model, folder):
     decisions = changed = before_match = after_match = pauses = 0
     for path in sorted(folder.glob("P*.jsonl")):
-        for line in path.read_text().splitlines():
-            event = json.loads(line)
-            if event.get("context", {}).get("version") != VERSION:
-                raise ValueError(f"Expected an {VERSION} session")
+        with path.open() as stream:
+            first = stream.readline()
+        if not first:
+            continue
+        context = json.loads(first).get("context", {})
+        if context.get("version") != VERSION or context.get("participant") != path.stem:
+            raise ValueError(f"Expected an {VERSION} session matching its participant")
+        # Reconstruct the entire sequence, including staffing and post-action states.
+        fleet = Fleet(folder, path.stem, context["seed"], context["order"], context["audit"], model)
+        for event in fleet.history:
             human = event["human"]
             row = event["before"][human["robot"]]
-            if (human["consent"] is not True or human["human_cycle"] != row["cycle"]
-                    or not human["human_review_available"] or human["human_decision_expired"]):
-                raise ValueError("Invalid or stale review")
-            before, after = [int(model.predict(vector(o), deterministic=True)[0])
-                             for o in (row, row | human)]
+            pair = event.get("ppo_shadow")
+            if pair is None:
+                pair = shadow(model, row, human)["ppo_shadow"]
+            before, after = pair
             decisions += 1
             changed += before != after
             pauses += human["action"] == 5
@@ -32,10 +37,8 @@ def evaluate(model, folder):
 
 
 if __name__ == "__main__":
-    from stable_baselines3 import PPO
-
     parser = argparse.ArgumentParser()
     parser.add_argument("model", type=Path)
     parser.add_argument("--folder", type=Path, default=Path("data/arc_sessions") / VERSION)
     args = parser.parse_args()
-    print(json.dumps(evaluate(PPO.load(args.model, device="cpu"), args.folder)))
+    print(json.dumps(evaluate(load_model(args.model), args.folder)))

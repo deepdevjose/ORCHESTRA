@@ -83,3 +83,38 @@ saltos mayores entre marcas activas dentro de archivo y muchos ceros iniciales.
   equivalencia, significación, robustez industrial o una ventaja causal.
   La revisión del piloto ya expuso estos casos. Una prueba confirmatoria
   necesita un protocolo fijado antes de observar nuevos casos independientes.
+
+## Verificación posterior a las correcciones
+
+El diagnóstico anterior queda fechado en 2064b53. La revisión técnica de
+arc-v2 cierra los defectos de implementación identificados. El alcance de las
+afirmaciones científicas sigue siendo exploratorio.
+
+| Puntos | Evidencia reproducible |
+|---|---|
+| 1,5,6 | [Contrato y tabla de las nueve entradas](../../src/phd_simulation/arc/README.md). contract.py valida los 17 campos, límites, discretización, fases, posición y producto V×A. El panel obtiene las etiquetas por nombre. Se comprueban valores inválidos y la posición exacta en el vector. |
+| 2,3 | Con sensores y contexto fijos, cambiar desgaste y generador aleatorio y prohibir la lectura de risk() conserva la vista. La semilla queda en el registro interno. El entorno de arco separa la métrica de riesgo de info y la regla proxy de los campos humanos. |
+| 4 | [Perfil v2](../../src/phd_simulation/arc/profile_v2.json) y temporal.py reproducen el análisis y permiten exportar la trazabilidad por ventana. Se verificaron los hashes de los 54 archivos. |
+| 7,8 | test_dashboard.py comprueba prioridad, consentimiento, caducidad, duplicados, integridad de transición, igualdad de los ocho componentes ajenos a la urgencia y rechazo de otro checkpoint. En una prueba adicional con PPO y 12 decisiones programadas se reconstruyeron los 12 pares. Ninguna acción cambió. Son controles de software fuera del registro de participantes. |
+| 9 | reserve_scheduler_cases divide por caso antes del ajuste. test_compare.py verifica que no haya cruces ni dependencia del orden de las filas. El manifiesto del comparador identifica las semillas de arco y el criterio de reparto láser. |
+| 10 | Pruebas completas de src/phd_simulation y experiments/perlin_issue07/test_compare.py, 99 aprobadas. Ensayo rápido láser con PPO, 180 registros completos, 10 de 10 contrafactuales y aviso de convergencia del MLP auxiliar. Comparador de cuatro condiciones con 128 pasos sólo para verificar ejecución. No se reemplazaron ni recalcularon como resultados finales las tablas v1. |
+
+### Interpretación de la nueva calibración
+
+El nuevo perfil conserva 1064 segundos completos de 100 marcas distintas y
+1019 pares contiguos. Se detectan 456 tramos activos antes del filtro de
+completitud. No se equiparan tramos a ciclos reales. Se clasifican 387779
+filas de tiempo desconocido y 582 mixtas. No se identifica reposo inequívoco.
+Se conserva la referencia v1 para comparar. El criterio v2 evita combinar
+intervalos discontinuos, pero también excluye transiciones. La asociación
+corriente–alambre cambia a 0.188 (0.495 centrando por archivo). No es una
+mejora demostrada en la conservación de correlaciones.
+
+Con arc.validate, la correlación simulada corriente–alambre en los primeros
+diez ciclos de máquinas nuevas es 0.278 (270 filas activas) y en el conjunto
+hasta fallo o fin es −0.035 (1731 filas). La corriente aumenta y el hilo
+disminuye en el término de desgaste por hipótesis. La coherencia física
+longitudinal sigue sin demostrarse. No se ajustó el desgaste para maximizar
+una correlación observada. La comparación es descriptiva, sin tratar las
+filas autocorrelacionadas como réplicas independientes. Las ecuaciones del
+simulador, las tasas de fallo y los efectos de reparación se mantuvieron.

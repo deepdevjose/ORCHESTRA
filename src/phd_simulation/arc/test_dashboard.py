@@ -48,6 +48,8 @@ def test_review_changes_policy_input(tmp_path):
     from .replay import evaluate
 
     class Stub:
+        checkpoint_sha256 = "synthetic-test-model"
+
         def predict(self, obs, deterministic):
             return int(obs[0] > 0), None
 
@@ -56,4 +58,47 @@ def test_review_changes_policy_input(tmp_path):
     fleet = Fleet(tmp_path, "P03", model=model)
     fleet.decide(payload())
     assert fleet.history[0]["ppo_shadow"] == [1, 0]
+    before, after = fleet.history[0]["ppo_inputs"]
+    assert before[1:] == after[1:] and before[0] != after[0]
     assert evaluate(model, tmp_path)["changed"] == 1
+    model.checkpoint_sha256 = "other"
+    with pytest.raises(ValueError, match="checkpoint"):
+        evaluate(model, tmp_path)
+
+def test_private_seed_and_duplicate_review(tmp_path):
+    from .replay import evaluate
+
+    fleet = Fleet(tmp_path, "P03")
+    fleet.decide(payload())
+    assert set(fleet.view()["context"]) == {"version", "participant", "order", "audit"}
+    assert len(fleet.view()["labels"]) == 17
+    with fleet.path.open("a") as log:
+        log.write(json.dumps(fleet.history[0]) + "\n")
+    with pytest.raises(ValueError, match="Session mismatch"):
+        evaluate(None, tmp_path)
+
+
+def test_human_priority_under_scarcity(tmp_path):
+    fleet = Fleet(tmp_path, "P04")
+    before = fleet.snapshot()
+    for row in before:
+        row.update(recommended_action=4, orchestra_urgency=99)
+    before[5]["orchestra_urgency"] = 5
+    _, outcomes = fleet.plan(before, payload() | dict(robot=5, action=3, staff=10))
+    assert outcomes[5]["executed_action"] == 3
+    assert all(o["blocked"] for o in outcomes[:5])
+    assert sum(o["crew_used"] for o in outcomes) == 10
+
+
+def test_replay_intervention_whitelist(tmp_path):
+    from .shadow import assessment
+
+    fleet = Fleet(tmp_path, "P03")
+    fleet.decide(payload())
+    event = fleet.history[0]
+    row = event["before"][0]
+    review = event["human"] | dict(sensors={}, production_load=0, available=0)
+    result = assessment(row, review)
+    assert all(result[k] == row[k] for k in row)
+    with pytest.raises(ValueError, match="stale"):
+        assessment(row, review | dict(human_decision_expired=True))

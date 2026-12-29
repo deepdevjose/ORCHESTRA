@@ -64,7 +64,9 @@ ranking de lotes futuros. Para pruebas de dinámica sin predictor se devuelve
 normalizado (edad normalizada a 100 en la ruta heredada). El consumo de stock
 usa urgencia resuelta. La etiqueta queda para consecuencias y aprendizaje
 supervisado. Se imputan ausencias con estadísticas de entrenamiento.
-runner y maintenance_policy_study ajustan PPO sobre casos de calibración
-separados del ajuste del predictor y del test. El comando heredado divide
+En el piloto v1, runner y maintenance_policy_study ajustaban PPO sobre casos
+de calibración separados del ajuste del predictor y del test. La
+[revisión científica](arc-readiness.md) separa también la calibración conforme
+del ajuste de PPO en las nuevas ejecuciones. El comando heredado divide
 el subconjunto reservado en dos y elimina el proxy privilegiado del revisor.
 Reentrenar las políticas. Los pesos antiguos tenían semántica diferente.

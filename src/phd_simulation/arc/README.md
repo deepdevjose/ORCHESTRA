@@ -147,6 +147,13 @@ seis robots. El historial permite seguir intervenciones de varios ciclos.
 Se reconstruye desde la semilla y se comprueban las transiciones al reiniciar.
 --ppo permite inferencia paralela con un modelo de arco local de confianza.
 ppo_shadow guarda las acciones antes y después de aplicar la urgencia humana.
+ppo_inputs contiene los dos vectores y ppo_checkpoint identifica el archivo
+por SHA-256. Sólo se admiten pesos con el contrato y el perfil de esta versión.
+replay reconstruye las transiciones y verifica los pares existentes contra el
+mismo modelo. Si no se usó --ppo en la captura, calcula el par a posteriori.
+El código de participante debe coincidir con el archivo. Mantener el mismo
+checkpoint durante la sesión. El registro interno contiene la semilla, excluida
+de la vista del participante. El registro es local y no autentica la identidad.
 La ejecución respeta la elección humana y las restricciones de recursos.
 Conservar los archivos localmente y aplicar el protocolo de consentimiento
 del estudio antes de recoger datos de investigación.
