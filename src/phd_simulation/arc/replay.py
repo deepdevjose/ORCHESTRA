@@ -13,7 +13,7 @@ def evaluate(model, folder):
         for line in path.read_text().splitlines():
             event = json.loads(line)
             if event.get("context", {}).get("version") != VERSION:
-                raise ValueError("Expected an arc-v1 session")
+                raise ValueError(f"Expected an {VERSION} session")
             human = event["human"]
             row = event["before"][human["robot"]]
             if (human["consent"] is not True or human["human_cycle"] != row["cycle"]
@@ -36,6 +36,6 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("model", type=Path)
-    parser.add_argument("--folder", type=Path, default=Path("data/arc_sessions"))
+    parser.add_argument("--folder", type=Path, default=Path("data/arc_sessions") / VERSION)
     args = parser.parse_args()
     print(json.dumps(evaluate(PPO.load(args.model, device="cpu"), args.folder)))

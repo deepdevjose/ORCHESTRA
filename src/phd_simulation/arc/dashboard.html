@@ -39,7 +39,6 @@ form button{width:100%;background:var(--accent);color:var(--bg);font-weight:bold
 <script>
 const el=id=>document.getElementById(id)
 let data, selected=0
-const names=['Corriente · A','Voltaje · V','Alambre · m/min','Arco establecido','Soldando','Colisión','Contacto','Fuente lista','Error de fuente','Código de alarma','Servo','Programa','TCP X · mm','Desviación · mm','Potencia aprox. · W','Piezas','Ciclos sin servicio']
 const robot=i=>'R0'+(i+1)
 function render(){
  const {robots,context,history,actions}=data, r=robots[selected]
@@ -57,7 +56,7 @@ function render(){
  const scores=data.warmup.concat(history.map(e=>e.urgency)).map(u=>u[selected]).slice(-24).concat(r.orchestra_urgency)
  const points=scores.map((v,i)=>[i*24+6,106-v].join(',')).join(' ')
  el('plot').innerHTML='<small>Urgencia Orchestra · '+scores.length+' ciclos · escala 0–100</small><svg viewBox="0 0 590 112" aria-label="Urgencia por ciclo"><path stroke="var(--line)" d="M0 6H590M0 56H590M0 106H590"/><polyline fill="none" stroke="currentColor" stroke-width="3" points="'+points+'"/><circle cx="'+(6+(scores.length-1)*24)+'" cy="'+(106-r.orchestra_urgency)+'" r="5" fill="currentColor"/></svg>'
- el('signals').innerHTML=Object.values(r.sensors).map((v,i)=>'<div><dt>'+names[i]+'</dt><dd>'+Number(v.toFixed(3))+'</dd></div>').join('')
+ el('signals').innerHTML=Object.entries(data.labels).map(([key,name])=>'<div><dt>'+name+'</dt><dd>'+Number(r.sensors[key].toFixed(3))+'</dd></div>').join('')
  el('advice').textContent=r.busy?'Servicio en curso · '+r.busy+' ciclos pendientes':'XGBoost '+r.predicted_urgency.toFixed(1)+' · Orchestra '+r.orchestra_urgency.toFixed(1)+' → '+actions[r.recommended_action]+' · Personal '+r.recommended_staff
  el('decision').reset()
  el('action').innerHTML='<option value="">Seleccionar…</option>'+actions.map((a,i)=>'<option value="'+i+'">'+a+'</option>').join('')

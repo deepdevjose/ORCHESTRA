@@ -5,21 +5,20 @@ from pathlib import Path
 import numpy as np
 
 from orchestra_laser.failure_criterion import is_failure_candidate
+from .contract import ACTIVE, SIGNALS, validate_signals
 
-PROFILE = json.loads(Path(__file__).with_name("profile.json").read_text())
+VERSION = "arc-v2"
+PROFILE_PATH = Path(__file__).with_name("profile_v2.json")
+PROFILE = json.loads(PROFILE_PATH.read_text())
 MEAN = np.array(PROFILE["mean"])
 COV = np.array(PROFILE["covariance"])
 LAG = np.diag(PROFILE["lag1"])
 # Stationary AR(1) innovations preserve cross-channel covariance.
 INNOVATION = np.linalg.cholesky(COV - LAG @ COV @ LAG)
 POSITION = float(np.median(PROFILE["nist_delta_mm"]))
-ACTIVE = {"WELDING", "HIGH_LOAD"}
 ACTIONS = ("Continuar", "Inspección", "Preventivo", "Mayor", "Urgente", "Pausar")
 STAFF = (0, 1, 2, 2, 3, 0)
 DURATION = (0, 1, 1, 2, 3, 1)
-SIGNALS = ("current_a", "voltage_v", "wire_m_min", "arc_ok", "welding",
-           "collision", "touch", "welder_ready", "welder_error", "alarm_code",
-           "servo", "program", "tcp_x_mm", "deviation_mm", "power_w", "pieces", "service_age")
 
 
 class Cell:
@@ -55,7 +54,9 @@ class Cell:
                   int(self.alarm == 6501), self.alarm, 2 if active or ready else int(self.state == "RECOVERY"),
                   2 if active else int(self.state in ("PAUSED", "READY")),
                   (self.pieces % 10) * 10. + deviation, deviation, float(volts * amps), self.pieces, self.age)
-        return dict(zip(SIGNALS, values, strict=True))
+        signals = dict(zip(SIGNALS, values, strict=True))
+        validate_signals(signals, self.state)
+        return signals
 
     def advance(self, action, available, requested=None):
         """Resolve a single production opportunity. A fault latches until serviced."""

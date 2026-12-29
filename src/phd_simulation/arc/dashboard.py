@@ -9,9 +9,9 @@ from pathlib import Path
 
 from orchestra_laser.decision import resolve_urgency
 from .policy import observe, vector
-from .simulation import ACTIONS, STAFF, Cell
+from .contract import LABELS
+from .simulation import ACTIONS, STAFF, VERSION, Cell
 
-VERSION = "arc-v1"
 PAGE = Path(__file__).with_name("dashboard.html")
 
 
@@ -46,7 +46,8 @@ class Fleet:
         return [observe(c, free) for c in cells]
 
     def view(self):
-        return dict(context=self.context, robots=self.snapshot(), actions=ACTIONS, staff=STAFF, warmup=self.warmup,
+        public = {k: self.context[k] for k in ("version", "participant", "order", "audit")}
+        return dict(context=public, labels=LABELS, robots=self.snapshot(), actions=ACTIONS, staff=STAFF, warmup=self.warmup,
                     history=[dict(robot=e["human"]["robot"], action=e["human"]["action"],
                                   outcomes=e["outcomes"], cycle=e["human"]["cycle"],
                                   urgency=[r["orchestra_urgency"] for r in e["before"]])
@@ -135,7 +136,7 @@ def server(fleet, port):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--participant", required=True)
-    parser.add_argument("--folder", type=Path, default=Path("data/arc_sessions"))
+    parser.add_argument("--folder", type=Path, default=Path("data/arc_sessions") / VERSION)
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--order", type=int, default=5000)
     parser.add_argument("--audit", action="store_true")

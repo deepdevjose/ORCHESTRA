@@ -24,7 +24,7 @@ def validate():
                 break
             s = cell.signals()
             if s["welding"]:
-                rows.append(dict(case=case, old=cell.old, power=s["power_w"], V=s["voltage_v"],
+                rows.append(dict(case=case, old=cell.old, cycle=cell.cycle, power=s["power_w"], V=s["voltage_v"],
                                  A=s["current_a"], wire=s["wire_m_min"]))
     arc = pd.DataFrame(rows)
     summary["arc"] = diagnostics(arc)
@@ -34,6 +34,9 @@ def validate():
         for old, name in ((False, "new"), (True, "old"))
     }
     summary["arc"]["correlation_V_A_wire"] = arc[["V", "A", "wire"]].corr().values.tolist()
+    early = arc[(~arc.old) & (arc.cycle <= 10)]
+    summary["arc"]["early_new_rows"] = len(early)
+    summary["arc"]["early_new_correlation_V_A_wire"] = early[["V", "A", "wire"]].corr().values.tolist()
     summary["auxiliary_correlation_V_A_wire"] = PROFILE["correlation"]
     return summary
 

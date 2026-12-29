@@ -16,7 +16,7 @@ from ..prediction import fit_xgb_with_calibration
 from ..runner import _enrich_for_evaluation
 from ..simulator import generate_laser_dataset
 from .policy import observe, vector
-from .simulation import Cell
+from .simulation import Cell, PROFILE_PATH, VERSION
 
 HORIZON = 64
 SEEDS = (11, 22, 33)
@@ -133,9 +133,8 @@ def run(folder, steps):
                                         "person_cycles", "proxy_reviews"]].mean()
     summary.to_csv(folder / "means.csv")
     print(summary.to_string())
-    profile = Path(__file__).with_name("profile.json")
-    manifest = dict(steps=steps, seeds=SEEDS, horizon=HORIZON, human_sessions=0,
-                    profile_sha256=hashlib.sha256(profile.read_bytes()).hexdigest(),
+    manifest = dict(steps=steps, seeds=SEEDS, horizon=HORIZON, human_sessions=0, version=VERSION,
+                    profile_sha256=hashlib.sha256(PROFILE_PATH.read_bytes()).hexdigest(),
                     simulations=["laser", "synthetic_arc"], review="scripted proxy only")
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 

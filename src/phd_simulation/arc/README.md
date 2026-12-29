@@ -1,4 +1,8 @@
-# SIASUN arc v1 · contrato experimental
+# SIASUN arc v2 · contrato experimental
+
+[Revisión científica](../../../docs/audit/arc-readiness.md). Para reproducir
+las cifras congeladas de arc_pilot_v1 usar el código de 2064b53. El perfil
+y la partición láser de las ejecuciones nuevas son diferentes.
 
 [Auditoría y retirada de las 17 señales láser](../../../docs/audit/siasun.md).
 Todas las señales son sintéticas. El manual identifica una función, sin confirmar
@@ -39,7 +43,20 @@ completo, sin forzar equivalencias individuales.
 ## Perfil auxiliar
 
 Desde la raíz con Python 3.11+ y dependencias de src/phd_simulation/requirements.txt
-ejecutar `python3 -m src.phd_simulation.arc.profile`. El JSON conserva hashes,
+ejecutar `python3 -m src.phd_simulation.arc.temporal --windows /tmp/arc-windows.csv`
+con una ruta nueva. La salida estándar reproduce profile_v2.json. El CSV
+identifica archivo, filas de hoja, timestamps, programa, modo, opciones,
+tramo continuo, fase inferida y uso efectivo de cada ventana. Cada cambio de
+fase o configuración, retroceso o salto mayor de 10 ms corta el tramo.
+Las marcas repetidas se promedian y sólo se admiten segundos con 100 marcas
+distintas en soldadura aproximada. Los retardos se calculan sobre pares
+adyacentes del mismo tramo. Las medias y covarianzas resumen ventanas
+elegibles de distintos archivos. Segmento es un identificador derivado,
+sin equivalencia comprobada con un ciclo industrial o receta. Las marcas
+de tiempo cero tienen estado desconocido. Con tiempo positivo y tres canales
+a cero se marcaría reposo aproximado, condición ausente en estos XLSX.
+
+El comando histórico `python3 -m src.phd_simulation.arc.profile` conserva hashes,
 tamaños en filas y diagnósticos de tiempo por archivo. Comparar con profile.json.
 Se usa la primera hoja de los XLSX welding_log, tiempo y tres canales positivos,
 promedio por marca repetida y luego por segundo dentro de cada archivo. El
@@ -96,7 +113,7 @@ la acción. Continuar con riesgo se registra al elegir continuar frente a
 una alerta. Pausar interrumpe un ciclo. El objetivo de piezas y la auditoría
 son contexto para el experto, sin efecto automático en el controlador.
 
-data/arc_sessions/Pxx.jsonl queda fuera de Git. Cada línea contiene el
+data/arc_sessions/arc-v2/Pxx.jsonl queda fuera de Git. Cada línea contiene el
 contexto, la vista previa, elección, confianza, urgencia válida sólo en ese
 ciclo, hora UTC, personal solicitado, ejecución y siguiente estado de los
 seis robots. El historial permite seguir intervenciones de varios ciclos.
