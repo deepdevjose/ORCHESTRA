@@ -49,3 +49,31 @@ Los seis CSV de proceso se auditan por separado, sin interpretar AI3/AI4.
 NIST aporta las seis desviaciones tabuladas en mm. Los CSV de UR5 carecen de
 cabecera, sólo se inspecciona el primer campo temporal y se deduplica por hash.
 Estas fuentes no identifican tasas de fallo, vida útil ni efectos de reparación.
+
+## Dinámica y límites
+
+simulation.py usa un AR(1) vectorial con diagonal D de retardos y covarianza
+de innovación C − D C D. Las medias de un segundo se transfieren a oportunidades
+de producción discretas. Un ciclo es una oportunidad, sin equivalencia de tiempo
+industrial validada. NIST aporta la escala mediana de desviación absoluta, sin
+inferir una trayectoria de envejecimiento. El recorrido de prueba repite diez
+puntos cada 10 mm. Las tres entradas analógicas valen cero fuera de soldadura
+por convención de la simulación.
+
+Son hipótesis para pruebas aceleradas todos los coeficientes de carga, deriva,
+riesgo y reparación en Cell. El desgaste inicial uniforme es 0.01–0.06 o
+0.46–0.69. Aumenta por intento de producción con carga y edad. Al superar 0.25
+la deriva cuadrática modifica las señales y el error de posición. El riesgo
+interno es desgaste² + 0.10 carga + 0.003 aplazamiento, limitado a uno.
+La regla común >0.82 genera pérdida de arco. Se inyectan además eventos
+exógenos de colisión y error de fuente con probabilidad 0.002 cada uno por
+intento. Las alarmas quedan enclavadas hasta servicio mayor o urgente. La
+recuperación requiere pasar por READY antes de producir. Los límites,
+duraciones y dotaciones del escenario no constituyen instrucciones de operación.
+
+policy.py ajusta XGBoost sobre las 17 señales de máquinas sintéticas con semillas
+10000–10063 y etiquetas de riesgo interno. El máximo entre predicción y un
+índice de desviación o alarma produce la urgencia Orchestra. La predicción
+no es una probabilidad de avería validada. PPO recibe nueve observaciones
+normalizadas, en el orden de vector(). No se expone la salud, la deriva
+interna, el riesgo de referencia ni una etiqueta DEGRADED.
