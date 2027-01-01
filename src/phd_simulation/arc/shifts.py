@@ -13,6 +13,7 @@ from uuid import uuid4
 from .contract import ACTIVE, LABELS
 from .policy import observe, predict, vector
 from .simulation import ACTIONS, STAFF, VERSION, Cell
+from .twin import arm_state
 from ..review import action_from_urgency
 
 
@@ -76,6 +77,7 @@ class ShiftFleet:
         self.start_counts = [0]*6
         self.cycle = 1
         self.poll = self.slot = self.downtime = self.failures = 0
+        self.sample_time = None
         self.status = "ready"
         self.lock, self.stop = RLock(), Event()
         self.pool = ThreadPoolExecutor(max_workers=6)
@@ -148,13 +150,39 @@ class ShiftFleet:
 
     def view(self):
         with self.lock:
-            return dict(context=self.context, robots=[self.row(i) for i in range(6)],
+            robots = [self.row(i) for i in range(6)]
+            phase = self.stroke_phase()
+            for i, row in enumerate(robots):
+                row.update(arm=arm_state(i, self.cells[i], self.jobs[i], phase), manual=self.manual_token(i))
+            return dict(context=self.context, robots=robots,
                         labels=LABELS | {"service_age": "Pasos desde servicio"},
                         actions=ACTIONS, staff=STAFF, history=list(self.history), frames=list(self.frames),
                         shift=dict(cycle=self.cycle, name=("Day","Night")[self.cycle-1], status=self.status,
-                                   quick=True, elapsed=self.elapsed(),
+                                   quick=True, twin=True, elapsed=self.elapsed(),
                                    target=sum(self.plan[self.cycle-1]), slot=self.slot, poll=self.poll,
                                    downtime=self.downtime, failures=self.failures, timing=asdict(self.timing)))
+
+    def stroke_phase(self):
+        """Interpolate only within a collected poll, never past the piece boundary."""
+        count = self.timing.polls
+        sample = self.poll % count
+        if not sample or self.sample_time is None:
+            return 0.  # Reversed stroke starts at the completed piece's endpoint.
+        fraction = min(1., max(0., (self.clock()-self.sample_time)/self.next_delay()))
+        return (sample-1 + fraction) / (count-1)
+
+    def motion_view(self):
+        with self.lock:
+            phase = self.stroke_phase()
+            arms = [arm_state(i, c, self.jobs[i], phase) for i, c in enumerate(self.cells)]
+            return dict(status=self.status, poll=self.poll, arms=arms)
+
+    def manual_token(self, i):
+        if (self.status == "running" and not self.done(i) and not self.tickets[i]
+                and self.cells[i].state in ACTIVE | {"READY", "IDLE"} and not self.cells[i].remaining
+                and not (self.jobs[i] and self.jobs[i]["ticket"])):
+            return f"{self.run_id}/{self.cycle}/{i}/{self.slot}"
+        return None
 
     def request(self, i):
         c = self.cells[i]
@@ -222,8 +250,20 @@ class ShiftFleet:
             i, action = payload["robot"], payload["action"]
             if i not in range(len(self.cells)) or action not in range(len(ACTIONS)):
                 raise ValueError("Unknown robot or action")
+            clicked = payload.get("clicked_at")
+            if clicked is not None:
+                if not isinstance(clicked, str) or len(clicked) > 40 or not clicked.endswith("Z"):
+                    raise ValueError("Invalid click timestamp")
+                clicked = datetime.fromisoformat(clicked[:-1]+"+00:00").isoformat()
+            ticket_id = payload.get("ticket")
+            if payload.get("manual"):
+                if (payload.get("ticket") or payload["cycle"] != self.cycle
+                        or payload["manual"] != self.manual_token(i)):
+                    raise ValueError("Robot state changed. Review the current state and try again.")
+                self.open_review(i, self.row(i)["recommended_action"], "operator")
+                ticket_id = self.tickets[i]["id"]
             ticket = self.tickets[i]
-            if (self.status != "running" or not ticket or ticket["id"] != payload.get("ticket")
+            if (self.status != "running" or not ticket or ticket["id"] != ticket_id
                     or payload["cycle"] != self.cycle or self.cells[i].remaining
                     or ticket["human"] is not None or self.time_left(ticket) <= 0):
                 raise ValueError("Review expired or already answered")
@@ -234,11 +274,8 @@ class ShiftFleet:
                          action_name=ACTIONS[action], staff=STAFF[action], timestamp=timestamp,
                          robot_urgency=row["orchestra_urgency"], urgency_source="orchestra")
             # Keep client click metadata separate from the authoritative server snapshot.
-            clicked = payload.get("clicked_at")
             if clicked is not None:
-                if not isinstance(clicked, str) or len(clicked) > 40 or not clicked.endswith("Z"):
-                    raise ValueError("Invalid click timestamp")
-                human["clicked_at"] = datetime.fromisoformat(clicked[:-1]+"+00:00").isoformat()
+                human["clicked_at"] = clicked
             displayed = payload.get("displayed_urgency")
             if type(displayed) in (int, float) and 0 <= displayed <= 100:
                 human["displayed_urgency"] = displayed
@@ -355,12 +392,13 @@ class ShiftFleet:
             if self.poll % self.timing.polls == 0:
                 self.begin_slot()
             self.poll += 1
+            self.sample_time = self.clock()
             frame = []
             for i, c in enumerate(self.cells):
                 r = self.row(i)
                 if c.state in ACTIVE:
                     self.record("sample", robot=i, piece=c.pieces+1, signals=r["sensors"])
-                frame.append(dict(cycle=self.cycle, poll=self.poll, state=r["state"],
+                frame.append(dict(cycle=self.cycle, poll=self.poll, state=r["state"], sensors=r["sensors"],
                                   urgency=r["orchestra_urgency"],
                                   **{k:r["sensors"][k] for k in ("current_a","voltage_v","wire_m_min")}))
             self.frames.append(frame)

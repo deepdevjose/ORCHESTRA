@@ -11,6 +11,7 @@ from orchestra_laser.decision import resolve_urgency
 from .policy import observe
 from .shadow import assessment, load_model, shadow
 from .contract import LABELS
+from .twin import assembly, MESHES
 from .simulation import ACTIONS, STAFF, VERSION, Cell
 
 PAGE = Path(__file__).with_name("dashboard.html")
@@ -139,7 +140,15 @@ def server(fleet, port):
             self.wfile.write(data)
 
         def do_GET(self):
-            if self.path == "/":
+            if self.path == "/twin/assembly":
+                self.reply(200, json.dumps(assembly()).encode())
+            elif self.path == "/twin/state" and hasattr(fleet, "motion_view"):
+                self.reply(200, json.dumps(fleet.motion_view()).encode())
+            elif self.path.startswith("/twin/") and self.path[6:] in MESHES:
+                self.reply(200, MESHES[self.path[6:]].read_bytes(), "model/stl")
+            elif self.path in ("/twin/scene.js", "/twin/three.js"):
+                self.reply(200, (PAGE.parent/self.path[6:]).read_bytes(), "text/javascript")
+            elif self.path == "/":
                 initial = json.dumps(fleet.view(), allow_nan=False).replace("<", "\\u003c")
                 page = PAGE.read_bytes()
                 for ext in ("css", "js"):
