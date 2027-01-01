@@ -18,6 +18,7 @@
 </header>
 <nav aria-label="Workspace">
   <button aria-current="page" id="overview"><i data-icon="home"></i>Overview</button>
+  <button id="cellNav" hidden><i data-icon="box"></i>Digital twin</button>
   <button id="inspect"><i data-icon="fleet"></i>Fleet</button>
   <button id="review"><i data-icon="people"></i>Human Review</button>
   <button id="experiment"><i data-icon="flask"></i>Experiments</button>
@@ -36,6 +37,12 @@
     <div class="row cohorts"><span id="new"></span><span id="old"></span>
       <button id="help" aria-label="About these signals"><i data-icon="info"></i></button></div>
   </div>
+  <section id="cell" hidden>
+    <div id="viewport"></div>
+    <div class="cell-head"><b>Digital twin</b><span id="linkState">Loading cell…</span></div>
+    <div class="view-tools"><button id="focusArm">Focus</button><button id="resetView">Fit line</button></div>
+    <div class="cell-foot">Simulated motion · Drag to orbit · Scroll to zoom</div>
+  </section>
   <div id="fleet"></div>
   <section class="process">
     <div class="row plot-title"><h2>Process signals <span id="period"></span></h2>
@@ -53,10 +60,16 @@
     </div>
   </section>
   <div id="kpis"></div>
+  <section id="telemetry" hidden>
+    <div class="row"><h2>Signal explorer</h2><select id="signalRobot" aria-label="Signal explorer robot"></select></div>
+    <p id="sampleInfo"></p>
+    <div id="signalGrid"></div>
+  </section>
 </main>
 <aside>
   <div class="queue">
     <div class="row"><h2>Human review queue</h2><b class="pill blue" id="pending"></b></div>
+    <div id="alerts" hidden aria-label="Robots with alerts"></div>
     <p id="queueInfo">Review alerts, evidence and maintenance decisions</p>
   </div>
   <div class="details">

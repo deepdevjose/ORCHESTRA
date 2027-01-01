@@ -5,6 +5,8 @@ const robot = i => `A0${i+1}`
 const actions = ['Continue','Inspect','Preventive maintenance','Major service','Urgent maintenance','Pause']
 const row = () => data.robots[selected]
 const quick=!!data.shift?.quick
+const hasTwin=!!data.shift?.twin
+let twin, connected=true
 const alerting = r => data.shift ? !!r.ticket && !r.answered && (quick?r.review_left>0:data.shift.slot<r.deadline) : !r.busy && r.orchestra_urgency >= 35
 function duration(seconds){
  const n=Math.max(0,Math.ceil(seconds))
@@ -13,6 +15,7 @@ function duration(seconds){
 const axis = () => data.shift?'Poll':'Cycle'
 const indexOfFrame = f => f.poll ?? f.cycle
 const queue = () => data.robots.map((r,i)=>alerting(r)?i:-1).filter(i=>i>=0)
+const hasAlert = r => r.sensors.alarm_code || r.ticket || r.prediction_error || r.orchestra_urgency>=35
 const tone = u => u>=68?'red':u>=35?'amber':'blue'
 const number = n => n.toLocaleString('en-US')
 const pill = (text,color='blue') => `<span class="pill ${color}">${text}</span>`
@@ -90,15 +93,18 @@ function chart(i,kind){
  return svg+(spark?'':`<div class="legend" title="100% = 510 A, 51 V, 25.5 m/min or 100 urgency points">${legend}</div>`)
 }
 function card(r,i){
+ return `<button class="card ${r.cohort==='nueva'?'new':''}" aria-pressed="${i===selected}" data-i="${i}">${cardContent(r,i)}</button>`
+}
+function cardContent(r,i){
  const s=r.sensors,u=r.orchestra_urgency,young=r.cohort==='nueva'
  const state=s.alarm_code?'red':r.busy?'amber':r.state==='READY'?'green':'blue'
  const values=[['I (A)',s.current_a.toFixed(1)],['V (V)',s.voltage_v.toFixed(1)],['Wire (m/min)',s.wire_m_min.toFixed(2)],['P (kW)',(s.power_w/1000).toFixed(2)],['Deferred',r.deferred_steps]]
  if(data.shift)values[4]=['Shift pcs',r.completed+'/'+r.target]
- return `<button class="card ${young?'new':''}" aria-pressed="${i===selected}" data-i="${i}">
+ return `
  <span class="row"><b>Robot ${robot(i)}</b>${pill(young?'New':'Old',young?'blue':'gray')}
  ${pill(r.state.replace('_',' '),state+' status')}${pill(u>=68?'High':u>=35?'Medium':'Low',tone(u)+' severity')}</span>
- <span class="spark"><span>Urgency<strong class="number c-${tone(u)}">${u.toFixed(1)}</strong></span>${chart(i,'spark')}</span>
- <span class="metrics">${values.map(([k,v])=>`<span>${k}<strong>${v}</strong></span>`).join('')}</span></button>`
+ <span class="spark"><span>Urgency<strong class="number c-${tone(u)}">${u.toFixed(1)}</strong></span>${hasTwin?'':chart(i,'spark')}</span>
+ <span class="metrics">${values.map(([k,v])=>`<span>${k}<strong>${v}</strong></span>`).join('')}</span>`
 }
 function events(){
  const log=[]
@@ -131,24 +137,35 @@ function metrics(){
  const tile=(type,label,value,color='',extra='')=>`<section><span class="${color}">${icon(type)}</span><div>${label}<strong class="${color}">${value}</strong>${extra}</div></section>`
  $('kpis').innerHTML=tile('layers','Production',`${number(pieces)} / ${number(order)}`,'',`<div class="row progress">${bar(pct)}${pct.toFixed(1)}%</div>`)
  +tile('clock','Downtime',`${downtime} <small>${data.shift?'robot-slots':'robot-cycles'}</small>`)
- +tile('alert','Active alerts',fleet.filter(r=>r.orchestra_urgency>=35).length,'c-red')
+ +tile('alert','Active alerts',fleet.filter(hasAlert).length,'c-red')
  +tile('people','Staff utilization',`${10*used}% <small>(${used} / 10)</small>`)
  +tile('trend','Avg. urgency',avg.toFixed(2),'c-'+tone(avg))
 }
-let formKey
+let formKey, lastReceipt
+function renderReceipt(){
+ if(!lastReceipt)return
+ const h=lastReceipt
+ const result=data.history.find(e=>e.robot===h.robot && e.human?.timestamp===h.timestamp)
+ if(result)h.status=result.status
+ const status=h.status?.toUpperCase()??'RECORDED'
+ $('receipt').textContent=`${status} · ${h.robot_id} · ${actions[h.action]} · Urgency ${h.robot_urgency.toFixed(1)} · ${h.timestamp.slice(11,19)} UTC`
+}
 function review(){
+ renderReceipt()
  const r=row(),u=r.orchestra_urgency,s=r.sensors,q=queue()
  $('pending').textContent=q.length+' pending'
+ if(hasTwin)showAlerts()
  $('name').innerHTML='Robot '+robot(selected)+pill(r.cohort==='nueva'?'New':'Old','gray')
  $('position').textContent=q.includes(selected)?`${q.indexOf(selected)+1} / ${q.length}`:`${selected+1} / 6`
- const title=r.busy?'Service in progress':s.alarm_code?'Alarm '+s.alarm_code:r.prediction_error?'Prediction error':alerting(r)?'Maintenance review requested':'Routine monitoring'
+ const stopped=hasTwin && ['MAINTENANCE','INSPECTION','RECOVERY','PAUSED'].includes(r.state)
+ const title=stopped?r.arm.mode[0].toUpperCase()+r.arm.mode.slice(1)+' · Production stopped':r.busy?'Service in progress':s.alarm_code?'Alarm '+s.alarm_code:r.prediction_error?'Prediction error':alerting(r)?'Maintenance review requested':'Routine monitoring'
  const evidence=r.busy?`${r.busy} service step(s) remaining.`:
  `TCP deviation ${s.deviation_mm.toFixed(3)} mm · Load ${(r.production_load*100).toFixed(1)}% · ${r.deferred_steps} deferred steps.`
  $('notice').className='notice '+tone(u)
  $('notice').innerHTML=icon(alerting(r)?'alert':'info')+`<div><h3>${title}</h3><p>${evidence}</p></div>`
- $('mini').innerHTML=chart(selected,'mini')
+ if(!hasTwin)$('mini').innerHTML=chart(selected,'mini')
  $('tags').innerHTML=pill(r.state.replace('_',' '),s.alarm_code?'red':'blue')+pill('Cycle '+r.cycle,'gray')+pill(`XGBoost ${r.predicted_urgency?.toFixed(1)??'—'}`,tone(u))
- const recommended=r.busy?'Wait until service ends':actions[r.recommended_action]+` · ${r.recommended_staff} staff`
+ const recommended=r.busy||stopped?'Wait for the robot to return to service':actions[r.recommended_action]+` · ${r.recommended_staff} staff`
  $('advice').innerHTML=`<h3>${icon('star')}Orchestra recommendation</h3><p>${recommended}. ${s.alarm_code?'Only major or urgent service clears a latched alarm.':'Review the signals and production order before applying.'}</p>
  <div class="row">Urgency <b>${u.toFixed(1)} / 100</b>${bar(u)}</div>`
  $('free').textContent=r.available+' / 10'
@@ -156,17 +173,19 @@ function review(){
    const left=quick?r.review_left:r.deadline-data.shift.slot
    const windowLeft=quick && !data.shift.timing.response_slots?duration(left):Math.max(0,left)+' slots'
    $('queueInfo').textContent=r.answered?'Response queued for next slot':r.ticket?
-     'Review open · '+windowLeft+' left · Production continues':
+     'Review open · '+windowLeft+' left · '+(s.welding?'Production continues':r.state):
      r.prediction_error?'Forecast failed · '+r.prediction_error:r.predicting?'Predicting…':
      r.forecast_piece!=null?'Last forecast at order piece '+r.forecast_piece:'No forecast yet · Observable warning only'
-   const key=selected+'-'+r.ticket+'-'+r.answered+'-'+alerting(r)
+   if(stopped&&!r.ticket)$('queueInfo').textContent=robot(selected)+' · '+r.state
+   if(hasTwin && r.manual)$('queueInfo').textContent='Manual action available · '+robot(selected)
+   const key=selected+'-'+r.ticket+'-'+r.answered+'-'+alerting(r)+'-'+!!r.manual+'-'+connected
    if(formKey===key)return
    formKey=key
  }
  $('decision').reset()
  $('count').textContent='0 / 300'
  $('error').textContent=''
- const disabled=data.shift?!alerting(r):!!r.busy
+ const disabled=data.shift?(!connected || (!alerting(r)&&!r.manual)):!!r.busy
  if(quick){
    $('manualFields').hidden=true
    $('manualFields').querySelectorAll('input,textarea,button').forEach(el=>el.disabled=true)
@@ -195,9 +214,14 @@ function render(){
  const young=robots.filter(r=>r.cohort==='nueva').length
  $('new').textContent=`New robot (${young})`
  $('old').textContent=`Old robot (${robots.length-young})`
- const cards=robots.map(card).join('')
  if($('fleet').dataset.poll!==String(data.shift?.poll) || $('fleet').dataset.selected!==String(selected) || !quick){
-   $('fleet').innerHTML=cards
+   const fleet=$('fleet')
+   if(!fleet.children.length)fleet.innerHTML=robots.map(card).join('')
+   else robots.forEach((r,i)=>{
+     const button=fleet.children[i]
+     button.setAttribute('aria-pressed',i===selected)
+     button.innerHTML=cardContent(r,i)
+   })
    $('fleet').dataset.poll=data.shift?.poll
    $('fleet').dataset.selected=selected
  }
@@ -224,6 +248,11 @@ function render(){
  events()
  metrics()
  review()
+ if(hasTwin){
+   twin?.update(robots,selected,connected)
+   $('focusArm').textContent='Focus '+robot(selected)
+   showSignals()
+ }
 }
 function select(i){
  if(selected===i)return
@@ -253,8 +282,8 @@ $('choices').onchange=e=>{
 $('reason').oninput=e=>$('count').textContent=e.target.value.length+' / 300'
 $('decision').onsubmit=async e=>{
  e.preventDefault()
- if(quick && (!e.submitter || !alerting(row()) || document.body.inert))return
- const body=quick?{cycle:row().cycle,ticket:row().ticket,robot:selected,action:+e.submitter.value,
+ if(quick && (!connected || !e.submitter || (!alerting(row())&&!row().manual) || document.body.inert))return
+ const body=quick?{cycle:row().cycle,ticket:row().ticket,manual:row().manual,robot:selected,action:+e.submitter.value,
  clicked_at:new Date().toISOString(),displayed_urgency:row().orchestra_urgency}:
  {cycle:row().cycle,ticket:row().ticket,robot:selected,action:+new FormData(e.target).get('action'),staff:+$('staff').value,
  human_urgency_score:+$('score').value,confidence:+$('confidence').value,consent:$('consent').checked,rationale:$('reason').value}
@@ -267,8 +296,8 @@ $('decision').onsubmit=async e=>{
    data=result
    render()
    if(quick){
-     const h=result.receipt
-     $('receipt').textContent=`Recorded · ${h.robot_id} · ${actions[h.action]} · Urgency ${h.robot_urgency.toFixed(1)} · ${h.timestamp.slice(11,19)} UTC`
+     lastReceipt=result.receipt
+     renderReceipt()
    }
    if(data.shift)return
    const outcome=data.history.at(-1).outcomes[body.robot]
@@ -290,6 +319,10 @@ $('review').onclick=()=>{
  $('next').focus({preventScroll:true})
 }
 $('inspect').onclick=$('signals').onclick=()=>{
+ if(hasTwin){
+   $('telemetry').scrollIntoView({block:'start'})
+   return
+ }
  const r=row()
  show(`Robot ${robot(selected)} · Cycle ${r.cycle}`,`<p>${r.state} · Production load ${(100*r.production_load).toFixed(1)}% · ${r.deferred_steps} deferred</p>
  <dl>${Object.entries(data.labels).map(([k,label])=>`<div><dt>${label}</dt><dd>${+r.sensors[k].toFixed(3)}</dd></div>`).join('')}</dl>`)
@@ -322,7 +355,7 @@ $('operator').onclick=$('audit').onclick=()=>show('Session settings',`<p>${data.
  <p>Order and audit mode are fixed for session replay. Start a separate participant code with --audit to enable audit mode.</p>`)
 $('experiment').onclick=()=>show('Arc-v2 sensitivity',`<p>This session uses the default synthetic arc-v2 controller. The offline PPO study uses empirical windows, a mechanistic hypothesis and four stress levels.</p>
  <p>Find comparative metrics and confidence intervals in results/arc_v2_sensitivity/README.md. The study excludes human decisions. No profile has been physically validated.</p>`)
-$('docs').onclick=$('help').onclick=()=>show('Review guide',`<p>Local synthetic simulation. No hardware control. Select a robot to see its signals, history and Orchestra recommendation. Fleet opens all 17 signals.</p>
+$('docs').onclick=$('help').onclick=()=>show('Review guide',`<p>Local synthetic simulation. No hardware control. Select a robot to see its signals, history and Orchestra recommendation. ${hasTwin?'Signals opens 17 charts. Select an arm or an alert to review it. You can intervene manually on available robots between alerts. A queued action takes effect at the next production boundary if staffing and alarms permit.':'Fleet opens all 17 signals.'}</p>
  <p>Urgency is the larger of the latest available XGBoost estimate and the observable warning score, on a 0–100 scale. Medium starts at 35 and High at 68. In shift mode the queue lists open requests from forecasts or alarms.</p>
  <p>Charts use % of range. 100% corresponds to 510 A, 51 V, 25.5 m/min or 100 urgency points. Hover for units. Power approximates voltage × current. Downtime includes startup.</p>
  <p>${data.shift?'Start order runs two shifts by quota, day 60% and night 40%. The plant runs while you review. Answer an open ticket before expiry. At the next boundary your action takes priority. On timeout the original recommendation is attempted. A new fault or completed quota supersedes a pending ticket.':'Choose one action and enter your urgency and confidence. Review takes priority for this cycle. Other robots follow recommendations subject to available staff.'} See Sessions for outcomes. Use anonymous notes only.</p>`)
@@ -332,15 +365,110 @@ async function refresh(start=false){
  const id=++revision
  refreshing=true
  try{
-   const res=await fetch(start?'/start':'/state',start?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:quick})}:{})
+   const options=start?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:quick})}:{}
+   const res=await fetch(start?'/start':'/state',{...options,signal:AbortSignal.timeout(3500)})
    const state=await res.json()
    if(id!==revision)return
    if(!res.ok)throw Error(state.error)
+   connected=state.shift.status!=='error'
    data=state
    render()
- }catch(error){$('live').textContent='OFFLINE';$('error').textContent=error.message}
+ }catch(error){
+   connected=false
+   twin?.update(data.robots,selected,false)
+   review()
+   $('live').textContent='OFFLINE'
+   $('error').textContent=error.message
+ }
  finally{refreshing=false}
 }
+function setupTwin(){
+ document.body.classList.add('twin')
+ for(const id of ['cell','telemetry','alerts','cellNav'])$(id).hidden=false
+ $('cellNav').onclick=()=>$('cell').scrollIntoView({block:'start'})
+ $('inspect').innerHTML=icon('trend')+'Signals'
+ $('signalRobot').innerHTML=data.robots.map((_,i)=>`<option value="${i}">Robot ${robot(i)}</option>`).join('')
+ $('signalRobot').onchange=e=>select(+e.target.value)
+ $('focusArm').onclick=()=>twin?.focus(selected)
+ $('resetView').onclick=()=>twin?.reset()
+ $('alerts').innerHTML=data.robots.map((_,i)=>
+   `<button hidden data-robot="${i}"><strong></strong><span></span></button>`
+ ).join('')+'<p>No active alerts</p>'
+ $('alerts').onclick=e=>{
+   const item=e.target.closest('button')
+   if(item)select(+item.dataset.robot)
+ }
+ import('/twin/scene.js').then(mod=>mod.mount($('viewport'),i=>{
+   select(i)
+   if(matchMedia('(max-width:1030px)').matches)document.querySelector('aside').scrollIntoView()
+ })).then(view=>{
+   twin=view
+   twin.update(data.robots,selected,connected)
+   $('linkState').textContent=connected?'ARC-V2 · SYNCED':'OFFLINE'
+ }).catch(err=>{
+   $('linkState').textContent='3D unavailable'
+   $('viewport').textContent='Enable WebGL 2 and check the local CAD files. Fleet controls remain available.'
+   console.error(err)
+ })
+}
+function showAlerts(){
+ const buttons=$('alerts').children
+ for(const [i,r] of data.robots.entries()){
+   const button=buttons[i]
+   button.hidden=!hasAlert(r)
+   if(button.hidden)continue
+   const code=r.sensors.alarm_code
+   const reason=code?'Alarm '+code:r.prediction_error?'Forecast error':r.ticket?'Review':'Warning'
+   const left=data.shift.timing.response_slots?r.review_left+' slots':duration(r.review_left)
+   const detail=r.answered?'Queued':alerting(r)?left:r.ticket?'Expired':r.busy?'Service':'Watch'
+   button.setAttribute('aria-pressed',selected===i)
+   button.className=code?'red':tone(r.orchestra_urgency)
+   button.firstElementChild.textContent=robot(i)+' · '+(alerting(r)?'Pending · ':'')+r.orchestra_urgency.toFixed(1)+'/100'
+   button.lastElementChild.textContent=reason+' · '+detail
+ }
+ $('alerts').lastElementChild.hidden=data.robots.some(hasAlert)
+ if(twin)$('linkState').textContent=connected?'ARC-V2 · SYNCED':'OFFLINE'
+}
+const sensorGroups=[
+ ['Welding process',['current_a','voltage_v','wire_m_min','power_w']],
+ ['Motion & production',['tcp_x_mm','deviation_mm','pieces','service_age']],
+ ['Arc & safety',['arc_ok','welding','collision','touch','welder_ready','welder_error']],
+ ['Controller',['alarm_code','servo','program']]
+]
+const signalNames=['Current','Voltage','Wire feed','Power','TCP X','Deviation','Pieces','Service age','Arc established','Welding','Collision','Touch sensing','Welder ready','Welder error','Alarm code','Servo','Program']
+const signalUnits=['A','V','m/min','kW','mm','mm','pcs','steps']
+let signalKey
+function showSignals(){
+ const id=selected+'-'+data.shift.poll+'-'+data.shift.slot+'-'+data.shift.cycle
+ if(signalKey===id)return
+ signalKey=id
+ $('signalRobot').value=selected
+ const frames=data.frames.map(frame=>frame[selected])
+ const current=row().sensors
+ $('sampleInfo').textContent=`${robot(selected)} · ${row().state} · ${frames.length} polls · Values are current. Charts show recorded samples on individual scales.`
+ let j=0
+ $('signalGrid').innerHTML=sensorGroups.map(([group,keys])=>`<h3>${group}</h3>`+keys.map(key=>{
+    const idx=j++, digital=idx>=8
+    const scale=key==='power_w'?1000:1
+    const format=v=>digital||idx===6||idx===7?String(v):(v/scale).toFixed(idx===5?3:2)
+    const val=current[key]
+    const values=frames.map(f=>f.sensors[key])
+    const lo=idx>=8&&idx<14?0:Math.min(...values)
+    const hi=idx>=8&&idx<14?1:Math.max(...values)
+    const x=k=>5+208*k/Math.max(1,values.length-1)
+    const y=v=>lo===hi?32:58-52*(v-lo)/(hi-lo)
+    const path=values.map((v,k)=>k===0?`M5 ${y(v)}`:digital?`H${x(k)}V${y(v)}`:`L${x(k)} ${y(v)}`).join(' ')
+    const chart=values.length?`<svg viewBox="0 0 218 67" aria-label="${signalNames[idx]} by poll">
+      <path d="M5 6H213M5 32H213M5 58H213" stroke="#e1ebf6" fill="none"/>
+      <path d="${path}" stroke="currentColor" fill="none" stroke-width="2"/>
+      <circle cx="${x(values.length-1)}" cy="${y(values.at(-1))}" r="3" fill="currentColor"/>
+      ${values.map((v,k)=>`<rect x="${x(k)-104/values.length}" width="${208/values.length}" height="67" fill="transparent"><title>Poll ${frames[k].poll} · ${format(v)}</title></rect>`).join('')}</svg>
+      <small>Min ${format(Math.min(...values))} · Max ${format(Math.max(...values))}</small>`:'<p>Waiting for first poll</p>'
+    const color=['collision','alarm_code','welder_error'].includes(key)&&val?'#be202e':digital?'#00756d':'#045ad0'
+    return `<article style="color:${color}"><div class="row"><b>${signalNames[idx]}</b><strong>${format(val)} <small>${signalUnits[idx]||''}</small></strong></div>${chart}</article>`
+ }).join('')).join('')
+}
+if(hasTwin)setupTwin()
 if(data.shift){
  $('start').onclick=()=>refresh(true)
  setInterval(()=>refresh(),500)

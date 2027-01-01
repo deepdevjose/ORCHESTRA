@@ -196,6 +196,62 @@ con robot, acción, urgencia y hora UTC. **Sessions** muestra los últimos
 según STAFF (0 continuar, 1 inspección, 2 preventivo o mayor, 3 urgente,
 0 pausa). No se pide confianza ni una valoración humana de urgencia.
 
+### Vista 3D y señales por brazo
+
+Capturas de una prueba acelerada con datos sintéticos y acciones de prueba
+en el navegador (`--poll-ms 450 --predict-every 2`).
+[Celda y alertas](../../../factory_simulation/screenshots/arc-v2-cell.png)
+· [Señales de A02](../../../factory_simulation/screenshots/arc-v2-signals.png).
+
+En modo turnos, **Digital twin** usa WebGL 2 y los archivos locales de
+[Factory Simulation](../../../factory_simulation/Instructions.md). Funciona
+sin instalar ROS ni Docker. Arrastrar gira la cámara, la rueda ajusta el zoom,
+**Focus** acerca el robot y **Fit line** recupera los seis brazos. Se puede
+seleccionar el robot en la escena, su tarjeta o la cola de revisión.
+Si WebGL falla, quedan disponibles las decisiones y las señales.
+
+* **Human review queue** identifica cada robot con su urgencia sobre 100.
+  **Pending** indica una solicitud con plazo. **Watch** indica seguimiento.
+  **Queued** indica respuesta recibida. El recibo y **Sessions** permiten
+  comprobar la ejecución, el bloqueo o el cierre por otro evento.
+* **Manual action available** permite actuar durante el turno incluso sin
+  alerta. El clic crea una revisión con motivo `operator` y registra la
+  recomendación previa. El identificador manual caduca al cambiar de paso,
+  turno, robot o sesión. Una revisión abierta tiene su propio identificador.
+  Para el análisis de resultados, separar estas intervenciones espontáneas
+  de las originadas por predicción o alarma.
+* Una solicitud pendiente permite seguir produciendo si el robot está operativo.
+  Al despachar una inspección, se detiene el arco. El mantenimiento preventivo,
+  mayor y urgente comparten una postura retirada y consumen 1, 2 y 3 pasos de
+  servicio respectivamente. La pausa dura un paso. El simulador gobierna
+  la recuperación y la vuelta a producción. Solo mayor y urgente despejan
+  una alarma enclavada. Una orden bloqueada por recursos puede dejar el brazo
+  en pausa sin efectuar la reparación.
+* **Signals** muestra las 17 señales del robot elegido, con valores actuales,
+  mínimos, máximos e historial de hasta 64 lecturas por señal. Cada gráfica
+  tiene su propia escala. El último muestreo se toma antes de resolver el
+  paso y el valor actual puede incluir el cambio posterior. Potencia en kW
+  equivale a `power_w/1000`. Los códigos de alarma, servo y programa son
+  categorías. Los segmentos escalonados muestran sus transiciones.
+
+El navegador y el gestor ROS opcional siguen las mismas referencias de
+posición. El modelo lee los Xacro, las mallas STL y la cinta y tubos de
+`factory.world`. La antorcha es ilustrativa. La trayectoria interpola la
+fase de producción sobre el tubo y alterna dirección por pieza. La animación
+no introduce muestras, decisiones ni entradas a PPO. La coordenada sintética
+`tcp_x_mm` del modelo de proceso es independiente de la cinemática 3D.
+Esta vista no mide la posición física del SIASUN ni valida colisiones.
+
+Los archivos de visualización se incluyen en el repositorio. Para regenerar
+las copias ligeras con Blender y el módulo local de Three.js con npm,
+desde la raíz del repositorio se pueden ejecutar estos comandos.
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P factory_simulation/mas_orchestra_digital_twin/scripts/build_web_meshes.py
+bash src/phd_simulation/arc/build_three.sh
+python3 -m pytest -q src/phd_simulation/arc/test_twin.py
+```
+
 ### Cuotas y tiempo
 
 El ciclo 1 termina cuando se completan todas las piezas diurnas. El ciclo 2
