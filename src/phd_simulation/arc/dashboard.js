@@ -6,6 +6,8 @@ const actions = ['Continue','Inspect','Preventive maintenance','Major service','
 const row = () => data.robots[selected]
 const quick=!!data.shift?.quick
 const hasTwin=!!data.shift?.twin
+const routing=data.context.routing
+const capped=routing && ['selective','random'].includes(routing.mode)
 let twin, connected=true
 const alerting = r => data.shift ? !!r.ticket && !r.answered && (quick?r.review_left>0:data.shift.slot<r.deadline) : !r.busy && r.orchestra_urgency >= 35
 function duration(seconds){
@@ -120,7 +122,8 @@ function events(){
  }))
  for(const e of data.history){
    if(data.shift){
-     add(e.poll,'REVIEW',e.human?'green':'amber',e.robot,(e.human?actions[e.human.action]:'No response')+' · '+e.status)
+     if(e.source==='automatic')add(e.poll,'AUTO','blue',e.robot,actions[e.recommended]+' · '+e.status)
+     else add(e.poll,'REVIEW',e.human?'green':'amber',e.robot,(e.human?actions[e.human.action]:'No response')+' · '+e.status)
      continue
    }
    const o=e.outcomes[e.robot]
@@ -142,6 +145,29 @@ function metrics(){
  +tile('trend','Avg. urgency',avg.toFixed(2),'c-'+tone(avg))
 }
 let formKey, lastReceipt
+function forecastDetails(r){
+ const panel=$('uncertainty')
+ panel.hidden=false
+ const f=r.review_evidence || r.forecast
+ if(!f){
+   panel.textContent=r.prediction_error?'Forecast unavailable · Inspection fallback':
+    r.sensors.alarm_code?'Alarm latched · Automatic urgent service':'Uncertainty · Awaiting an active welding forecast'
+   return
+ }
+ const reasons={
+   unusual_signal:'Unusual signal ('+f.channel+')',
+   action_boundary:'Possible actions range from '+actions[f.low_action]+' to '+actions[f.high_action],
+   warning_conflict:'Position warning raises the action level'
+ }
+ const reason=f.flags.map(k=>reasons[k]).join(' · ') || 'One action across the interval'
+ const kind=r.review_evidence?'At request':'Latest forecast'
+ panel.innerHTML=`<div class="row"><b>Uncertainty · ${kind}</b><strong>±${f.radius.toFixed(1)} pts</strong></div>
+ <div class="range" aria-hidden="true"><i style="left:${f.lower}%;width:${f.upper-f.lower}%"></i>
+ ${[35,52,68,84].map(v=>`<em style="left:${v}%"></em>`).join('')}
+ <b style="left:${f.score}%"></b></div>
+ <p>XGBoost ${f.score.toFixed(1)} · Interval ${f.lower.toFixed(1)}–${f.upper.toFixed(1)} / 100</p>
+ <p>${reason}</p>`
+}
 function renderReceipt(){
  if(!lastReceipt)return
  const h=lastReceipt
@@ -169,6 +195,18 @@ function review(){
  $('advice').innerHTML=`<h3>${icon('star')}Orchestra recommendation</h3><p>${recommended}. ${s.alarm_code?'Only major or urgent service clears a latched alarm.':'Review the signals and production order before applying.'}</p>
  <div class="row">Urgency <b>${u.toFixed(1)} / 100</b>${bar(u)}</div>`
  $('free').textContent=r.available+' / 10'
+ if(routing){
+   forecastDetails(r)
+   const counts=data.shift.routing_counts
+   $('protocol').hidden=false
+   $('mode').textContent=routing.mode==='automatic'?'Automatic control':routing.mode+' review'
+   $('budget').textContent=counts.requested+' / '+counts.eligible+' forecasts sent to review'+
+     (capped?' · Cap '+(100*routing.budget).toFixed(1)+'%':'')
+   $('quickInfo').querySelector('p').textContent=alerting(r)||r.manual?
+     'One click records the action, current urgency, uncertainty and time.':
+     r.answered?'Response recorded. Waiting for dispatch.':
+     routing.mode==='automatic'?'Automatic control. No operator input.':q.length?'Choose a pending robot to submit a decision.':'Automatic operation. Wait for a review request.'
+ }
  if(data.shift){
    const left=quick?r.review_left:r.deadline-data.shift.slot
    const windowLeft=quick && !data.shift.timing.response_slots?duration(left):Math.max(0,left)+' slots'
@@ -178,6 +216,11 @@ function review(){
      r.forecast_piece!=null?'Last forecast at order piece '+r.forecast_piece:'No forecast yet · Observable warning only'
    if(stopped&&!r.ticket)$('queueInfo').textContent=robot(selected)+' · '+r.state
    if(hasTwin && r.manual)$('queueInfo').textContent='Manual action available · '+robot(selected)
+   if(routing && alerting(r)){
+     const why={selective:'Uncertainty',random:'Random sample',all:'Full review'}[routing.mode]
+     $('queueInfo').textContent=robot(selected)+' · '+why+' · '+windowLeft+' left'
+   }
+   if(routing && s.alarm_code && !r.ticket)$('queueInfo').textContent=robot(selected)+' · Automatic urgent service · Production stopped'
    const key=selected+'-'+r.ticket+'-'+r.answered+'-'+alerting(r)+'-'+!!r.manual+'-'+connected
    if(formKey===key)return
    formKey=key
@@ -329,11 +372,11 @@ $('inspect').onclick=$('signals').onclick=()=>{
 }
 $('sessions').onclick=()=>{
  if(data.shift){
-   show('Recent reviews · '+data.context.participant,'<p>Completed reviews include timeouts, blocked actions and superseded requests.</p>')
+   show('Recent decisions · '+data.context.participant,'<p>Completed decisions include automatic actions, timeouts, blocked actions and superseded requests.</p>')
    for(const e of [...data.history].reverse()){
      const h=e.human, o=e.outcome, item=document.createElement('section')
-     const response=h?actions[h.action]+' · '+h.timestamp.slice(11,19)+' UTC · Robot urgency '+(h.robot_urgency??h.human_urgency_score).toFixed(1):'No response · '+e.source
-     item.textContent=`Cycle ${e.cycle} · Poll ${e.poll} · ${robot(e.robot)} · Recommended ${actions[e.recommended]} · ${response} · ${e.status} · Executed ${actions[o.executed_action]??'—'} · ${o.state} · ${o.pieces} pieces`
+     const response=h?actions[h.action]+' · '+h.timestamp.slice(11,19)+' UTC · Robot urgency '+(h.robot_urgency??h.human_urgency_score).toFixed(1):e.source==='automatic'?'Automatic':'No response · '+e.source
+     item.textContent=`Cycle ${e.cycle} · Poll ${e.poll} · ${robot(e.robot)} · Recommended ${actions[e.recommended]} · ${response} · ${e.status} · Executed ${e.status==='executed'?actions[o.executed_action]:'—'} · ${o.state} · ${o.pieces} pieces`
      $('content').append(item)
    }
    return
@@ -353,10 +396,14 @@ $('sessions').onclick=()=>{
 }
 $('operator').onclick=$('audit').onclick=()=>show('Session settings',`<p>${data.context.participant} · ${data.context.version} · Audit mode ${data.context.audit?'on':'off'}</p>
  <p>Order and audit mode are fixed for session replay. Start a separate participant code with --audit to enable audit mode.</p>`)
-$('experiment').onclick=()=>show('Arc-v2 sensitivity',`<p>This session uses the default synthetic arc-v2 controller. The offline PPO study uses empirical windows, a mechanistic hypothesis and four stress levels.</p>
+$('experiment').onclick=()=>routing?show('ORCHESTRA-Aided · '+routing.mode,
+ `<p>One forecast per ${data.shift.timing.adaptive?'up to ':''}${data.shift.timing.interval} completed pieces. ${capped?'The cumulative review cap is '+(100*routing.budget).toFixed(1)+'% of eligible forecasts.':''}</p>
+ <p>Selective review prioritizes unusual signals, intervals spanning different actions and disagreement with the position warning. Random review draws the same number of candidates at each boundary for a given batch. Full review requests every eligible forecast. Automatic mode never requests input.</p>
+ <p>The interval estimates synthetic XGBoost target uncertainty. The calibration target is 90% marginal coverage on reference data. Coverage can change on this line. The ticks mark action thresholds. An observable warning can raise the action above the forecast.</p>
+ <p>${routing.allow_manual?'Additional manual decisions are logged separately.':'Only pending requests accept decisions.'} A latched alarm stops production and triggers automatic urgent service subject to staffing.</p>`):show('Arc-v2 sensitivity',`<p>This session uses the default synthetic arc-v2 controller. The offline PPO study uses empirical windows, a mechanistic hypothesis and four stress levels.</p>
  <p>Find comparative metrics and confidence intervals in results/arc_v2_sensitivity/README.md. The study excludes human decisions. No profile has been physically validated.</p>`)
-$('docs').onclick=$('help').onclick=()=>show('Review guide',`<p>Local synthetic simulation. No hardware control. Select a robot to see its signals, history and Orchestra recommendation. ${hasTwin?'Signals opens 17 charts. Select an arm or an alert to review it. You can intervene manually on available robots between alerts. A queued action takes effect at the next production boundary if staffing and alarms permit.':'Fleet opens all 17 signals.'}</p>
- <p>Urgency is the larger of the latest available XGBoost estimate and the observable warning score, on a 0–100 scale. Medium starts at 35 and High at 68. In shift mode the queue lists open requests from forecasts or alarms.</p>
+$('docs').onclick=$('help').onclick=()=>show('Review guide',`<p>Local synthetic simulation. No hardware control. Select a robot to see its signals, history and Orchestra recommendation. ${hasTwin?'Signals opens 17 charts. Select an arm or an alert to review it. A queued action takes effect at the next production boundary if staffing and alarms permit.':'Fleet opens all 17 signals.'}</p>
+ <p>Urgency is the larger of the latest available XGBoost estimate and the observable warning score, on a 0–100 scale. Medium starts at 35 and High at 68. ${routing?'Select a Pending robot. Auto requires no input. Experiments explains the review mode and uncertainty interval.':'In shift mode the queue lists open requests from forecasts or alarms.'}</p>
  <p>Charts use % of range. 100% corresponds to 510 A, 51 V, 25.5 m/min or 100 urgency points. Hover for units. Power approximates voltage × current. Downtime includes startup.</p>
  <p>${data.shift?'Start order runs two shifts by quota, day 60% and night 40%. The plant runs while you review. Answer an open ticket before expiry. At the next boundary your action takes priority. On timeout the original recommendation is attempted. A new fault or completed quota supersedes a pending ticket.':'Choose one action and enter your urgency and confidence. Review takes priority for this cycle. Other robots follow recommendations subject to available staff.'} See Sessions for outcomes. Use anonymous notes only.</p>`)
 let revision=0, refreshing=false
@@ -384,6 +431,7 @@ async function refresh(start=false){
 }
 function setupTwin(){
  document.body.classList.add('twin')
+ if(routing)$('filter').add(new Option('AUTO','AUTO'))
  for(const id of ['cell','telemetry','alerts','cellNav'])$(id).hidden=false
  $('cellNav').onclick=()=>$('cell').scrollIntoView({block:'start'})
  $('inspect').innerHTML=icon('trend')+'Signals'
@@ -420,7 +468,8 @@ function showAlerts(){
    const code=r.sensors.alarm_code
    const reason=code?'Alarm '+code:r.prediction_error?'Forecast error':r.ticket?'Review':'Warning'
    const left=data.shift.timing.response_slots?r.review_left+' slots':duration(r.review_left)
-   const detail=r.answered?'Queued':alerting(r)?left:r.ticket?'Expired':r.busy?'Service':'Watch'
+   const detail=r.answered?'Queued':alerting(r)?left:r.ticket?'Expired':r.busy?'Service':routing?'Auto':'Watch'
+   button.style.order=alerting(r)?0:1
    button.setAttribute('aria-pressed',selected===i)
    button.className=code?'red':tone(r.orchestra_urgency)
    button.firstElementChild.textContent=robot(i)+' · '+(alerting(r)?'Pending · ':'')+r.orchestra_urgency.toFixed(1)+'/100'

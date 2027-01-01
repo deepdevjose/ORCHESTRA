@@ -4,6 +4,15 @@
 #shift{padding:.7rem;margin:.6rem .1rem;font-size:.92rem;min-width:9rem}
 #start{background:#034abc;color:white;justify-content:center;margin-top:.55rem;padding:.6rem}
 #shift p{margin-top:.45rem}
+#protocol{border-top:1px solid #cfdaed;margin-top:.6rem;padding:.65rem 0 .2rem;color:#204a84}
+#protocol b{text-transform:capitalize}
+#uncertainty{padding:.6rem .85rem;background:#f3f1ff;color:#453391;border:1px solid #dedaf7;border-radius:.58rem;font-size:.92rem}
+#uncertainty p{color:#433a6b;font-size:.94em;line-height:1.35}
+#uncertainty .range{background:#ded9f6;position:relative;height:.48rem;margin:.62rem 0;border-radius:1rem}
+.range i,.range b,.range em{position:absolute;display:block}
+.range i{background:#8870e5;height:100%;border-radius:1rem}
+.range b{height:.95rem;top:-.22rem;border-left:2px solid #392694}
+.range em{height:.8rem;top:-.16rem;border-left:1px solid #8f87a9}
 #shiftTime{display:block;margin-top:.65rem;color:#0049ad;font-variant-numeric:tabular-nums}
 #manualFields{display:grid;gap:.45rem}
 #decision button.choice{min-height:4.1rem;text-align:left;justify-content:start;font-size:1rem}
