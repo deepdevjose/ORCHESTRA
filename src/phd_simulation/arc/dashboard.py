@@ -156,19 +156,20 @@ def server(fleet, port):
                 if self.headers.get_content_type() != "application/json" or not 0 < size <= 4096:
                     raise ValueError("Solicitud inválida")
                 payload = json.loads(self.rfile.read(size))
+                receipt = None
                 if self.path == "/start" and hasattr(fleet, "start"):
-                    fleet.start()
+                    fleet.start(consent=isinstance(payload, dict) and payload.get("consent") is True)
                 elif self.path == "/decide":
-                    fleet.decide(payload)
+                    receipt = fleet.decide(payload)
                 else:
                     raise ValueError("Solicitud inválida")
             except ValueError as exc:
                 self.reply(400, json.dumps(dict(error=str(exc))).encode())
                 return
-            self.do_state()
-
-        def do_state(self):
-            self.reply(200, json.dumps(fleet.view()).encode())
+            state = fleet.view()
+            if receipt:
+                state["receipt"] = receipt
+            self.reply(200, json.dumps(state).encode())
 
     return HTTPServer(("127.0.0.1", port), Handler)
 
@@ -179,26 +180,32 @@ if __name__ == "__main__":
     parser.add_argument("--participant", required=True)
     parser.add_argument("--folder", type=Path, default=Path("data/arc_sessions") / VERSION)
     parser.add_argument("--port", type=int, default=8766)
-    parser.add_argument("--order", type=int, default=5000)
+    parser.add_argument("--order", type=int, help="Default 500 pieces in shift mode, 5000 in step mode")
     parser.add_argument("--audit", action="store_true")
     parser.add_argument("--step-mode", action="store_true", help="Historical operator-paced pilot")
     parser.add_argument("--predict-every", type=int, default=5)
     parser.add_argument("--adaptive", action="store_true")
-    parser.add_argument("--poll-ms", type=int, default=250)
+    pace = parser.add_mutually_exclusive_group()
+    pace.add_argument("--shift-minutes", type=float, default=10, help="Target duration per production shift")
+    pace.add_argument("--poll-ms", type=int, help="Override timed shifts with a fixed poll interval")
     parser.add_argument("--polls-per-piece", type=int, default=5)
-    parser.add_argument("--response-slots", type=int, default=16)
+    review = parser.add_mutually_exclusive_group()
+    review.add_argument("--response-seconds", type=float, default=60)
+    review.add_argument("--response-slots", type=int, help="Override the real-time review window")
     parser.add_argument("--new-weight", type=int, default=2)
     parser.add_argument("--ppo", type=Path, help="Trusted local arc model for paired shadow inference")
     args = parser.parse_args()
     model = None
     if args.ppo:
         model = load_model(args.ppo)
-    options = dict(order=args.order, audit=args.audit, model=model)
+    pieces = args.order if args.order is not None else (5000 if args.step_mode else 500)
+    options = dict(order=pieces, audit=args.audit, model=model)
     if args.step_mode:
         fleet = Fleet(args.folder, args.participant, **options)
     else:
         timing = Timing(args.predict_every, args.adaptive, args.polls_per_piece,
-                        args.poll_ms, args.response_slots, args.new_weight)
+                        args.poll_ms, args.response_slots, args.new_weight,
+                        shift_seconds=args.shift_minutes*60, response_seconds=args.response_seconds)
         fleet = ShiftFleet(args.folder, args.participant, timing=timing, **options)
     try:
         with server(fleet, args.port) as http:

@@ -26,6 +26,49 @@ def test_apportionment():
             assert min(targets[:3]) >= max(targets[3:])
 
 
+def test_two_ten_minute_shifts_with_independent_clock(tmp_path):
+    now = 0.
+    f = ShiftFleet(tmp_path, "P08", clock=lambda: now)
+    try:
+        with pytest.raises(ValueError, match="agree"):
+            f.start()
+        f.start(manual=True)
+        for _ in range(5000):
+            now += f.next_delay()
+            f.tick()
+            # Assume prediction completes before the next sample in virtual time.
+            for pending in f.pending:
+                if pending:
+                    pending[0].result(timeout=5)
+            if f.status == "complete":
+                break
+        shifts = events(f, "shift_complete")
+        assert [sum(s["pieces"]) for s in shifts] == [300, 200]
+        assert [s["elapsed_seconds"] for s in shifts] == pytest.approx([600., 600.])
+        assert f.elapsed() == 600.
+    finally:
+        f.close()
+
+
+def test_review_timeout_is_real_time_and_overrun_keeps_quota(tmp_path):
+    now = 0.
+    f = ShiftFleet(tmp_path, "P09", timing=Timing(shift_seconds=10), clock=lambda: now)
+    try:
+        f.start(manual=True)
+        f.open_review(0, 2, "prediction")
+        ticket = f.tickets[0]["id"]
+        now = 59.
+        assert f.view()["robots"][0]["review_left"] == 1.
+        assert f.cycle == 1 and not f.done(0) and f.next_delay() > 0
+        now = 60.
+        with pytest.raises(ValueError, match="expired"):
+            f.decide(dict(ticket=ticket, robot=0, cycle=1, action=0))
+        slots(f, 1)
+        assert events(f, "review_closed")[0]["source"] == "timeout"
+    finally:
+        f.close()
+
+
 @pytest.mark.parametrize("order", [1, 101, 500])
 def test_complete_without_operator(tmp_path, order):
     f = ShiftFleet(tmp_path, "P01", order=order, timing=Timing(polls=3, response_slots=2),
@@ -82,11 +125,17 @@ def test_answer_tied_to_alert_and_applied_at_boundary(tmp_path):
         f.tick()
         ticket = f.view()["robots"][0]["ticket"]
         assert ticket
-        body = dict(cycle=1, ticket=ticket, robot=0, action=2, staff=2, confidence=78,
-                    human_urgency_score=0, consent=True, rationale="test")
+        body = dict(cycle=1, ticket=ticket, robot=0, action=2, clicked_at="2027-01-01T10:00:00.000Z")
         with pytest.raises(ValueError):
             f.decide(body | {"ticket": "expired"})
-        f.decide(body)
+        f.last[0] = dict(score=64.125, piece=1)
+        receipt = f.decide(body | dict(human_urgency_score=0, confidence=90, staff=10))
+        answer = events(f, "review_answer")[0]
+        assert answer["human"] == receipt
+        assert receipt["robot_id"] == "A01" and receipt["staff"] == 2
+        assert receipt["clicked_at"] == "2027-01-01T10:00:00+00:00"
+        assert "human_urgency_score" not in receipt and "confidence" not in receipt
+        assert receipt["robot_urgency"] == answer["before"][0]["orchestra_urgency"] == 64.125
         with pytest.raises(ValueError):
             f.decide(body)
         assert f.cells[0].pieces == 1
@@ -135,11 +184,11 @@ def test_record_blocked_and_expired_reviews(tmp_path):
     f = ShiftFleet(tmp_path, "P06", timing=Timing(response_slots=1))
     try:
         f.start(manual=True)
-        body = dict(cycle=1, action=4, staff=10, confidence=50, human_urgency_score=90, consent=True)
-        for i in range(3):
+        body = dict(cycle=1, action=4)
+        for i in range(5):
             f.open_review(i, 4, "prediction")
             request = body | dict(robot=i, ticket=f.tickets[i]["id"])
-            if i < 2:
+            if i < 4:
                 f.decide(request)
         slots(f, 1)
         with pytest.raises(ValueError):
@@ -147,9 +196,9 @@ def test_record_blocked_and_expired_reviews(tmp_path):
         slots(f, 1)
         closed = events(f, "review_closed")
         assert [(e["source"], e["status"]) for e in closed] == [
-            ("human", "executed"), ("human", "blocked"), ("timeout", "blocked")]
+            ("human", "executed")]*3 + [("human", "blocked"), ("timeout", "blocked")]
         assert closed[-1]["outcome"]["executed_action"] is None
-        assert f.available() == 0
+        assert f.available() == 1
     finally:
         f.close()
 

@@ -63,7 +63,7 @@ def test_http_start_production_without_browser_or_operator(tmp_path):
         try:
             url = f"http://127.0.0.1:{http.server_port}"
             assert json.load(urlopen(url+"/state", timeout=5))["shift"]["status"] == "ready"
-            request = Request(url+"/start", b"{}", {"Content-Type":"application/json"})
+            request = Request(url+"/start", b'{"consent":true}', {"Content-Type":"application/json"})
             assert json.load(urlopen(request, timeout=5))["shift"]["status"] == "running"
             fleet.thread.join(timeout=5)
             view = json.load(urlopen(url+"/state", timeout=5))
