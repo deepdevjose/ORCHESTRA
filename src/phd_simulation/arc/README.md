@@ -1,5 +1,10 @@
 # SIASUN arc v2 · contrato experimental
 
+**Desde la incorporación de turnos, un ciclo de producción es un turno.**
+El dashboard arranca en [modo turnos](#panel-local). El piloto PPO anterior
+usaba la palabra ciclo para cada paso de decisión. Sus 64 pasos siguen
+siendo 64 oportunidades de producción. No equivalen a 64 turnos.
+
 [Revisión científica](../../../docs/audit/arc-readiness.md). Para reproducir
 las cifras congeladas de arc_pilot_v1 usar el código de 2064b53. El perfil
 y la partición láser de las ejecuciones nuevas son diferentes.
@@ -173,6 +178,93 @@ primera entrada de PPO. Los probes no se usan para entrenar.
 
 ## Panel local
 
+Desde la raíz del repositorio, ejecutar
+
+```bash
+python3 -m src.phd_simulation.arc.dashboard --participant P01 --order 5000
+```
+
+Abrir http://127.0.0.1:8766 y pulsar **Start order** una vez. El reloj
+corre en el servidor y sigue aunque se cierre el navegador. Recargar la
+página permite ver la misma ejecución mientras el proceso sigue activo.
+No hay que aprobar cada pieza. **Human Review** selecciona una solicitud
+pendiente. Elegir la acción, indicar urgencia, confianza y dotación, aceptar
+el registro local y pulsar **Apply decision**. **Sessions** muestra los
+últimos 64 cierres con y sin respuesta. Evitar datos personales.
+
+### Cuotas y tiempo
+
+El ciclo 1 termina cuando se completan todas las piezas diurnas. El ciclo 2
+empieza automáticamente y termina al completar las nocturnas. Se redondea
+el 60 % a la pieza más cercana y se asigna el resto a la noche. Se reparten
+cuotas enteras por restos mayores, con desempate estable por robot.
+
+| Turno de ejemplo | A01 | A02 | A03 | A04 | A05 | A06 | Total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Día | 667 | 667 | 667 | 333 | 333 | 333 | 3000 |
+| Noche | 445 | 445 | 444 | 222 | 222 | 222 | 2000 |
+
+El peso de máquina nueva por defecto es 2 y el de vieja es 1. El parámetro
+`--new-weight` acepta enteros desde 2. En pedidos pequeños puede haber
+empates o cuotas cero por indivisibilidad. Se conserva el desgaste entre
+turnos. Cada robot descansa al cubrir su cuota. No se redistribuyen cuotas
+al ocurrir un fallo. Los intentos fallidos no cuentan como piezas.
+
+* **Polling** se realiza durante cada intento de fabricación aunque no se
+  solicite una predicción. Por defecto se leen las 17 señales cinco veces
+  con intervalo nominal de 250 ms. Se guarda una muestra por lectura activa.
+  Cell mantiene las señales durante el paso y actualiza la dinámica una vez
+  al concluirlo. Las repeticiones no aportan observaciones independientes.
+  El gráfico conserva los últimos 64 instantes del reloj, incluido reposo.
+* **Paso de producción** (slot) permite una pieza por robot como máximo.
+  La duración nominal es `--poll-ms` × `--polls-per-piece` (mínimo dos
+  lecturas). Los tiempos son del reloj de demostración. Los servicios usan
+  los pasos de Cell. El downtime suma pasos improductivos de robots aún
+  asignados, incluida preparación. Se excluye la espera tras cumplir la cuota.
+* **Predicción** se solicita al terminar cada N piezas correctas por robot,
+  salvo la última de la cuota. Se usa el estado al cierre. El contador se
+  reinicia al cambiar de turno, intervenir o fallar. El ajuste inicial
+  y la inferencia de XGBoost se ejecutan fuera del hilo de producción.
+  Se admite una petición vigente por robot. Si sigue ocupada se registra
+  el retraso y se reintenta tras la siguiente pieza. Un resultado con N
+  piezas de antigüedad se descarta. Una alarma inicia revisión directamente
+  aunque el predictor esté ocupado o haya fallado.
+* **Revisión** se abre ante una recomendación de inspección o mantenimiento,
+  o al aparecer una alarma. Cada solicitud conserva su recomendación inicial
+  mientras las mediciones siguen actualizándose. La respuesta se vincula por
+  identificador, robot y turno. Se atiende primero al humano en el siguiente
+  límite de paso. Si vence `--response-slots` (16 por defecto, unos 20 s),
+  se intenta la recomendación original. Una alarma enclavada impide producir
+  en ese robot hasta servicio mayor o urgente. El resto de la planta sigue.
+  La falta de personal puede bloquear una acción. Una alarma nueva o fin
+  de cuota puede dejar sin efecto una respuesta recibida durante una pieza.
+
+Para probar [las cadencias comparadas](../../../results/arc_v2_shifts/README.md)
+usar, por ejemplo, una de estas alternativas en procesos separados
+
+```bash
+python3 -m src.phd_simulation.arc.dashboard --participant P02 --order 500 --predict-every 5
+python3 -m src.phd_simulation.arc.dashboard --participant P03 --order 500 --adaptive --predict-every 10
+```
+
+El registro de cada arranque queda en
+`data/arc_sessions/arc-v2/shifts/Pxx-<id>.jsonl`. Conserva configuración,
+cuotas, tiempos UTC, ciclo, paso y lectura. Los eventos prediction_* registran
+solicitudes, descartes y errores. review_open, review_answer y review_closed
+identifican observación, decisión y desenlace. El campo responded distingue
+respuesta y silencio. source identifica human, timeout o superseded. Los pasos
+de servicio conservan el identificador hasta service_complete. Si se carga
+un checkpoint compatible con --ppo, shadow registra la comparación sobre el
+estado al responder. No se reentrena PPO. El cierre del servidor interrumpe
+el pedido. Cada reinicio crea otro registro, sin reanudar el anterior.
+
+### Piloto histórico paso a paso
+
+Para reproducir las sesiones anteriores, añadir **--step-mode** a los
+comandos de dashboard que siguen. El formato histórico usa un archivo por
+participante y el reloj depende de la revisión. El comando replay de ese
+piloto sólo interpreta ese formato.
+
 [Vista inicial en Firefox](../../../results/arc_v2_sensitivity/dashboard.png).
 La flota mantiene tres robots nuevos y tres viejos. Las tarjetas muestran
 urgencia observable en puntos, corriente, tensión, alimentación de alambre,
@@ -193,7 +285,7 @@ El panel conserva el controlador base v2, independiente del estudio de
 sensibilidad fuera de línea.
 
 Desde la raíz, ejecutar
-`python3 -m src.phd_simulation.arc.dashboard --participant P01`
+`python3 -m src.phd_simulation.arc.dashboard --participant P01 --step-mode`
 y abrir http://127.0.0.1:8766 . Opciones --order 5000 y --audit fijan el
 contexto mostrado durante la sesión. Usar un código anónimo distinto por
 participante y escenario. El servidor se limita a localhost, un operador
@@ -236,7 +328,7 @@ en la ejecución de referencia.
 python3 -m pytest -q src/phd_simulation experiments/perlin_issue07/test_compare.py
 python3 -m src.phd_simulation.arc.validate
 python3 -m src.phd_simulation.arc.compare /tmp/orchestra-pilot
-python3 -m src.phd_simulation.arc.dashboard --participant P01 --ppo /tmp/orchestra-pilot/arc_clean_11.zip
+python3 -m src.phd_simulation.arc.dashboard --participant P01 --step-mode --ppo /tmp/orchestra-pilot/arc_clean_11.zip
 python3 -m src.phd_simulation.arc.replay /tmp/orchestra-pilot/arc_clean_11.zip
 ```
 
