@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 
+import json
+from urllib.request import urlopen
+from urllib.parse import urlsplit
 import rclpy
+from cell_motion import JOINTS, target
 from rclpy.node import Node
 
 from std_msgs.msg import String
@@ -16,32 +20,14 @@ class WeldingCellManager(Node):
         
         self.command_sub = self.create_subscription(String, '/welding_cell/command',self.command_callback,10) # Receives commands
 
-        self.line_timer = self.create_timer(self.cycle_time,self.advance_line)
+        self.dashboard_url = self.declare_parameter('dashboard_url', '').value
+        self.following = bool(self.dashboard_url)
+        self.targets = None
 
         self.station_order = ['r6', 'r3', 'r5', 'r2', 'r4', 'r1']
         self.robots = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6']
-        self.joints_per_robot = [
-            'joint_NAUO2',
-            'joint_NAUO4',
-            'joint_NAUO3',
-            'joint_NAUO5',
-            'joint_NAUO6',
-            'joint_NAUO7'
-        ]
+        self.joints_per_robot = ['joint_' + name for name in JOINTS]
 
-        # r1-r3
-        self.HOME_R1_R3 = [3.8, 0.8, -1.5, 0.0, 0.0, 0.0]
-        self.IDLE_R1_R3 = [1.6, 0.9, -1.0, 0.0, 0.0, 0.0]
-        self.WELDING_UP_R1_R3 = [1.6, 0.0, 0.0, 1.0, 1.0, 0.0]
-        self.WELDING_DOWN_R1_R3 = [1.6, -0.5, -0.3, 0.0, -1.0, 0.0]
-
-        # r4-r6
-        self.HOME_R4_R6 = [0.0, 0.8, -1.5, 0.0, 0.0, 0.0]
-        self.IDLE_R4_R6 = [-1.6, 0.9, -1.0, 0.0, 0.0, 0.0]
-        self.WELDING_UP_R4_R6 = [-1.6, 0.0, 0.0, 1.0, 1.0, 0.0]
-        self.WELDING_DOWN_R4_R6 = [-1.6, -0.5, -0.3, 0.0, -1.0, 0.0]
-
-      
         self.cycle_time = 8.0 # For one object to advance to the next station
 
         self.welding_time = 6.0
@@ -77,9 +63,37 @@ class WeldingCellManager(Node):
         self.get_logger().info(' Welding Cell Manager initiated')
         self.get_logger().info('===============================')
 
+        if self.following:
+            url = urlsplit(self.dashboard_url)
+            if (url.scheme != "http" or url.hostname not in ("127.0.0.1", "localhost")
+                    or not self.get_parameter("use_sim_time").value):
+                raise ValueError("Use loopback dashboard_url and use_sim_time:=true in Gazebo")
+            self.motion_time = .3
+            self.line_timer = self.create_timer(.2, self.follow_dashboard)
+            return
+        self.line_timer = self.create_timer(self.cycle_time, self.advance_line)
         self.publish_all_states() # Start in IDLE pose
 
         self.spawn_piece() # Creates first piece
+
+    def follow_dashboard(self):
+        """Only follow the simulator. Never start a competing conveyor clock."""
+        if not self.trajectory_pub.get_subscription_count():
+            self.targets = None
+            return
+        try:
+            with urlopen(self.dashboard_url.rstrip('/')+'/twin/state', timeout=.15) as stream:
+                data = json.load(stream)
+            if len(data['arms']) != 6 or data['status'] == 'error':
+                raise ValueError("Invalid simulation state")
+            poses = [target(i, a['mode'], a['progress']) for i,a in enumerate(data['arms'])]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            self.get_logger().warn(f'Dashboard unavailable, holding last target: {exc}', throttle_duration_sec=5.)
+            return
+        self.states = {r: a['mode'] for r, a in zip(self.robots, data['arms'])}
+        if poses != self.targets:
+            self.targets = poses
+            self.publish_all_states()
 
     def advance_line(self):
 
@@ -160,7 +174,6 @@ class WeldingCellManager(Node):
         for robot in self.robots:
 
             if self.maintenance[robot]: # Returns to the home pose for maintenance
-                self.states[robot] = 'home'
                 continue
 
             piece_id = self.robot_piece[robot]
@@ -204,12 +217,15 @@ class WeldingCellManager(Node):
             self.publish_all_states()
 
     def command_callback(self, msg): # Receives commands from dashboard
+        if self.following:
+            self.get_logger().warn('Dashboard controls this simulation. Local command ignored.')
+            return
         command = msg.data.strip().lower()
         operation, separator, robot = command.partition('_')
         prefix = operation + separator
 
         # Accept the previous command names for existing ROS clients.
-        if prefix in ('maintenance_', 'mantenimiento_'):
+        if prefix in ('maintenance_', 'mantenimiento_', 'inspection_', 'preventive_', 'major_', 'urgent_', 'pause_'):
             if robot not in self.robots:
                 self.get_logger().warn(f'Unknown robot: {robot}')
                 return
@@ -219,7 +235,7 @@ class WeldingCellManager(Node):
                 return
 
             self.maintenance[robot] = True
-            self.states[robot] = 'home'
+            self.states[robot] = {'maintenance':'home', 'mantenimiento':'home', 'pause':'paused'}.get(operation, operation)
 
             timer = self.welding_timers.pop(robot, None) # Erases timer
 
@@ -227,14 +243,14 @@ class WeldingCellManager(Node):
                 timer.cancel()
 
             self.get_logger().info(
-                f'{robot} -> HOME / MAINTENANCE'
+                f'{robot} -> {self.states[robot]}'
             )
 
             self.publish_all_states()
 
             return
 
-        if prefix in ('activate_', 'activar_'):
+        if prefix in ('activate_', 'activar_', 'continue_'):
             if robot not in self.robots:
                 self.get_logger().warn(f'Unknown robot: {robot}')
                 return
@@ -258,28 +274,10 @@ class WeldingCellManager(Node):
 
     def get_robot_position(self, robot):
 
-        robot_number = int(robot[1:])
-        state = self.states[robot]
-
-        if robot_number <= 3: # Left robots
-            if state == 'home':
-                return self.HOME_R1_R3
-            elif state == 'welding_up':
-                return self.WELDING_UP_R1_R3
-            elif state == 'welding_down':
-                return self.WELDING_DOWN_R1_R3
-            else:
-                return self.IDLE_R1_R3
-        else: # Right robots
-            if state == 'home':
-                return self.HOME_R4_R6
-            elif state == 'welding_up':
-                return self.WELDING_UP_R4_R6
-            elif state == 'welding_down':
-                return self.WELDING_DOWN_R4_R6
-            else:
-                return self.IDLE_R4_R6
-
+        index = self.robots.index(robot)
+        if self.following:
+            return self.targets[index]
+        return target(index, self.states[robot])
 
     def publish_all_states(self):
 
