@@ -1,0 +1,343 @@
+"""Arc-v2 production clock. A cycle is one quota-complete shift."""
+import json
+import math
+import re
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from threading import Event, RLock, Thread
+from uuid import uuid4
+
+from .contract import ACTIVE, LABELS
+from .policy import observe, predict
+from .shadow import shadow
+from .simulation import ACTIONS, STAFF, VERSION, Cell
+from ..review import action_from_urgency
+
+
+def utc():
+    return datetime.now(timezone.utc).isoformat()
+
+
+@dataclass(frozen=True)
+class Timing:
+    interval: int = 5
+    adaptive: bool = False
+    polls: int = 5
+    poll_ms: int = 250
+    response_slots: int = 16
+    new_weight: int = 2
+
+    def __post_init__(self):
+        if min(self.interval, self.poll_ms, self.response_slots) < 1 or min(self.new_weight, self.polls) < 2:
+            raise ValueError("Positive intervals, at least two polls and new weight >= 2 required")
+
+
+def quotas(order, weight):
+    """Nearest whole day quota. Hamilton apportionment with stable robot tie-breaks."""
+    day = (3 * order + 2) // 5
+    weights = [weight] * 3 + [1] * 3
+    def divide(n):
+        parts = [divmod(n * w, sum(weights)) for w in weights]
+        counts = [q for q, _ in parts]
+        for i in sorted(range(6), key=lambda j: -parts[j][1])[:n-sum(counts)]:
+            counts[i] += 1
+        return counts
+    return [divide(day), divide(order-day)]
+
+
+def cadence(timing, warning, last_score, load):
+    """Experimental observable-only scheduling rule. No use of latent plant risk."""
+    if not timing.adaptive:
+        return timing.interval
+    if warning >= .35 or (last_score is not None and last_score >= 35):
+        return 1
+    if load >= .8 or warning >= .2 or last_score is None:
+        return max(1, timing.interval // 2)
+    return timing.interval
+
+
+class ShiftFleet:
+    def __init__(self, folder, participant, seed=301, order=5000, audit=False,
+                 model=None, timing=Timing(), infer=predict):
+        if not re.fullmatch("P[0-9]{2,3}", participant) or order < 1 or not 0 <= seed < 9995:
+            raise ValueError("Invalid participant, order or seed")
+        self.context = dict(version=VERSION, participant=participant, order=order, audit=audit)
+        self.timing, self.infer, self.model = timing, infer, model
+        self.cells = [Cell(seed+i, i >= 3) for i in range(6)]
+        self.plan = quotas(order, timing.new_weight)
+        self.start_counts = [0]*6
+        self.cycle = 1
+        self.poll = self.slot = self.downtime = self.failures = 0
+        self.status = "ready"
+        self.lock, self.stop = RLock(), Event()
+        self.pool = ThreadPoolExecutor(max_workers=6)
+        self.thread = None
+        self.pending = [None]*6
+        self.last = [None]*6
+        self.errors = [None]*6
+        self.requested_at = [0]*6
+        self.jobs = [None]*6
+        self.service_ids = [None]*6
+        self.tickets = [None]*6
+        self.review_count = 0
+        self.frames, self.history = deque(maxlen=64), deque(maxlen=64)
+        self.run_id = uuid4().hex
+        self.path = folder / "shifts" / f"{participant}-{self.run_id}.jsonl"
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.log = self.path.open("x", encoding="utf-8", buffering=1)
+        self.record("order", context=self.context, timing=asdict(timing), seed=seed,
+                    quotas=self.plan, schema="arc-v2.shifts.1")
+
+    def record(self, event, **fields):
+        self.log.write(json.dumps(dict(event=event, timestamp=utc(), cycle=self.cycle,
+                                  slot=self.slot, poll=self.poll, **fields), allow_nan=False)+"\n")
+
+    def done(self, i):
+        return self.cells[i].pieces-self.start_counts[i] == self.plan[self.cycle-1][i]
+
+    def available(self):
+        return 10-sum(job["staff"] if job else c.assigned for c, job in zip(self.cells, self.jobs))
+
+    def row(self, i):
+        c = self.cells[i]
+        last = self.last[i]
+        # An absent forecast is explicitly null. Only the current warning is available.
+        r = observe(c, self.available(), prediction=last["score"] if last else 0.)
+        if last is None:
+            r["predicted_urgency"] = None
+        ticket = self.tickets[i]
+        r.update(cycle=self.cycle, target=self.plan[self.cycle-1][i],
+                 completed=c.pieces-self.start_counts[i], forecast_piece=last["piece"] if last else None,
+                 predicting=self.pending[i] is not None, prediction_error=self.errors[i],
+                 ticket=ticket["id"] if ticket else None, answered=bool(ticket and ticket["human"]),
+                 deadline=ticket["deadline"] if ticket else None)
+        if ticket:
+            r.update(recommended_action=ticket["action"], recommended_staff=STAFF[ticket["action"]])
+        return r
+
+    def view(self):
+        with self.lock:
+            return dict(context=self.context, robots=[self.row(i) for i in range(6)],
+                        labels=LABELS | {"service_age": "Pasos desde servicio"},
+                        actions=ACTIONS, staff=STAFF, history=list(self.history), frames=list(self.frames),
+                        shift=dict(cycle=self.cycle, name=("Day","Night")[self.cycle-1], status=self.status,
+                                   target=sum(self.plan[self.cycle-1]), slot=self.slot, poll=self.poll,
+                                   downtime=self.downtime, failures=self.failures, timing=asdict(self.timing)))
+
+    def request(self, i):
+        c = self.cells[i]
+        row = self.row(i)
+        n = cadence(self.timing, row["warning"], row["predicted_urgency"], c.load)
+        if c.pieces-self.requested_at[i] < n:
+            return
+        if self.pending[i] is not None:
+            self.record("prediction_busy", robot=i, piece=c.pieces)
+            return
+        self.requested_at[i] = c.pieces
+        self.record("prediction_requested", robot=i, piece=c.pieces, interval=n, observation=row)
+        self.pending[i] = (self.pool.submit(self.infer, row["sensors"].copy()), row)
+
+    def collect(self, i):
+        pending = self.pending[i]
+        if pending is None or not pending[0].done():
+            return
+        future, row = pending
+        self.pending[i] = None
+        piece = row["sensors"]["pieces"]
+        try:
+            score = float(future.result())
+            if not math.isfinite(score) or not 0 <= score <= 100:
+                raise ValueError("Invalid urgency")
+        except Exception as exc:
+            self.errors[i] = type(exc).__name__
+            self.record("prediction_error", robot=i, piece=piece, error=self.errors[i])
+            return
+        self.errors[i] = None
+        if self.cells[i].pieces-piece >= self.timing.interval:
+            self.record("prediction_stale", robot=i, piece=piece, score=score)
+            return
+        self.last[i] = dict(score=score, piece=piece)
+        urgency = max(score, row["warning"]*100)
+        action = action_from_urgency(urgency)
+        self.record("prediction", robot=i, piece=piece, score=score, urgency=urgency, action=action)
+        if action and self.tickets[i] is None:
+            self.open_review(i, action, "prediction")
+
+    def invalidate(self, i, reason):
+        if self.pending[i]:
+            future, row = self.pending[i]
+            future.cancel()
+            self.record("prediction_discarded", robot=i, piece=row["sensors"]["pieces"], reason=reason)
+        self.pending[i] = self.last[i] = None
+        self.requested_at[i] = self.cells[i].pieces
+
+    def open_review(self, i, action, reason):
+        self.review_count += 1
+        ticket = dict(id=f"{self.run_id}-{self.review_count}", action=action, reason=reason,
+                      deadline=self.slot+self.timing.response_slots+int(reason == "alarm"), human=None)
+        self.tickets[i] = ticket
+        self.record("review_open", robot=i, ticket=ticket.copy(), observation=self.row(i))
+
+    def decide(self, payload):
+        from .dashboard import Fleet
+        with self.lock:
+            before = [self.row(i) for i in range(6)]
+            row = Fleet.validate(before, payload)
+            i = payload["robot"]
+            ticket = self.tickets[i]
+            if (self.status != "running" or not ticket or ticket["id"] != payload.get("ticket")
+                    or ticket["human"] is not None or self.slot >= ticket["deadline"]):
+                raise ValueError("Review expired or already answered")
+            action, staff = payload["action"], payload["staff"]
+            if not STAFF[action] <= staff <= 10 or (not STAFF[action] and staff):
+                raise ValueError("Invalid staff")
+            human = {k:payload[k] for k in ("cycle","robot","action","staff","human_urgency_score","confidence")}
+            human.update(consent=True, human_cycle=self.cycle, human_review_available=True,
+                         human_decision_expired=False, rationale=payload.get("rationale","").strip(),
+                         timestamp=utc())
+            ticket["human"] = human
+            self.record("review_answer", robot=i, ticket=ticket["id"], human=human, before=before,
+                        decision=human["human_urgency_score"])
+            if self.model is not None:
+                self.pool.submit(self.run_shadow, ticket["id"], row, human)
+
+    def run_shadow(self, ticket, row, human):
+        try:
+            result = shadow(self.model, row, human)
+        except Exception as exc:
+            result = dict(error=type(exc).__name__)
+        with self.lock:
+            self.record("shadow", ticket=ticket, **result)
+
+    def finish(self, i, ticket, status, outcome):
+        h = ticket["human"]
+        source = "human" if h else "superseded" if status in ("alarm", "quota") else "timeout"
+        self.record("review_closed", robot=i, ticket=ticket["id"], responded=h is not None,
+                    source=source, status=status, recommended=ticket["action"], outcome=outcome, after=self.row(i))
+        self.history.append(dict(robot=i, cycle=self.cycle, poll=self.poll, status=status,
+                                 source=source, recommended=ticket["action"], human=h, outcome=outcome))
+
+    def begin_slot(self):
+        for i in range(6):
+            self.collect(i)
+        free = self.available()
+        def priority(i):
+            ticket = self.tickets[i]
+            return (not (ticket and ticket["human"]), -self.row(i)["orchestra_urgency"])
+        for i in sorted(range(6), key=priority):
+            if self.done(i):
+                continue
+            c = self.cells[i]
+            ticket = self.tickets[i]
+            action = 0
+            requested = 0
+            if ticket and (ticket["human"] or self.slot >= ticket["deadline"]):
+                h = ticket["human"]
+                action = h["action"] if h else ticket["action"]
+                requested = h["staff"] if h else STAFF[action]
+                self.tickets[i] = None
+            else:
+                ticket = None
+            blocked = requested > free or (c.alarm and action not in (3,4))
+            crew = c.assigned if c.remaining else (0 if blocked else requested)
+            self.jobs[i] = dict(ticket=ticket, action=action, requested=requested,
+                                available=free, staff=crew)
+            if not c.remaining:
+                free -= crew
+            if action and not blocked:
+                self.invalidate(i, "intervention")
+                c.state = "MAINTENANCE" if 2 <= action <= 4 else ("INSPECTION" if action == 1 else "PAUSED")
+                self.service_ids[i] = ticket["id"]
+            elif not c.remaining and not c.alarm:
+                if blocked:
+                    c.state = "PAUSED"
+                elif c.state in ACTIVE | {"READY"}:
+                    c.state = "HIGH_LOAD" if c.load >= .8 else "WELDING"
+
+    def complete_slot(self):
+        for i, c in enumerate(self.cells):
+            job = self.jobs[i]
+            if not job:
+                continue
+            out = c.advance(job["action"], job["available"], job["requested"])
+            self.jobs[i] = None
+            self.downtime += out["downtime"]
+            self.failures += int(out["failure"])
+            self.record("step", robot=i, action=job["action"], outcome=out, service=self.service_ids[i])
+            if job["ticket"]:
+                self.finish(i, job["ticket"], "executed" if not out["blocked"] else "blocked", out)
+            if self.service_ids[i] and not c.remaining:
+                self.record("service_complete", robot=i, ticket=self.service_ids[i], outcome=out)
+                self.service_ids[i] = None
+            if self.done(i) or out["failure"]:
+                reason = "quota" if self.done(i) else "alarm"
+                self.invalidate(i, reason)
+                if self.tickets[i]:
+                    ticket, self.tickets[i] = self.tickets[i], None
+                    self.finish(i, ticket, reason, out)
+                if self.done(i):
+                    c.state = "IDLE"
+            if c.alarm and not c.remaining and self.tickets[i] is None:
+                self.open_review(i, 4, "alarm")
+            elif out["produced"] and not self.done(i):
+                self.request(i)
+        self.slot += 1
+        while all(self.done(i) for i in range(6)):
+            counts = [c.pieces for c in self.cells]
+            self.record("shift_complete", pieces=[n-m for n,m in zip(counts,self.start_counts)])
+            if self.cycle == 2:
+                self.status = "complete"
+                return
+            self.cycle += 1
+            self.start_counts = counts
+            self.record("shift_start", quotas=self.plan[1])
+
+    def tick(self):
+        with self.lock:
+            if self.status != "running":
+                return
+            if self.poll % self.timing.polls == 0:
+                self.begin_slot()
+            self.poll += 1
+            frame = []
+            for i, c in enumerate(self.cells):
+                r = self.row(i)
+                if c.state in ACTIVE:
+                    self.record("sample", robot=i, piece=c.pieces+1, signals=r["sensors"])
+                frame.append(dict(cycle=self.cycle, poll=self.poll, state=r["state"],
+                                  urgency=r["orchestra_urgency"],
+                                  **{k:r["sensors"][k] for k in ("current_a","voltage_v","wire_m_min")}))
+            self.frames.append(frame)
+            if self.poll % self.timing.polls == 0:
+                self.complete_slot()
+
+    def start(self, *, manual=False):
+        with self.lock:
+            if self.status != "ready":
+                raise ValueError("Order already started")
+            self.status = "running"
+            self.record("shift_start", quotas=self.plan[0])
+            if not manual:
+                self.thread = Thread(target=self.run, daemon=True)
+                self.thread.start()
+
+    def run(self):
+        try:
+            while self.status == "running" and not self.stop.wait(self.timing.poll_ms/1000):
+                self.tick()
+        except Exception as exc:
+            with self.lock:
+                self.status = "error"
+                self.record("clock_error", error=type(exc).__name__)
+            raise
+
+    def close(self):
+        self.stop.set()
+        if self.thread:
+            self.thread.join()
+        self.pool.shutdown(cancel_futures=True)
+        if self.status == "running":
+            self.record("interrupted", pending=self.tickets, jobs=self.jobs)
+        self.log.close()

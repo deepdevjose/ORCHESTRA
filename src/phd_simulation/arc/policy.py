@@ -30,9 +30,14 @@ def predictor():
     return model.fit(np.asarray(x), np.asarray(y))
 
 
-def observe(cell, available):
+def predict(signals):
+    return float(np.clip(predictor().predict(np.asarray([features(signals)]))[0], 0, 100))
+
+
+def observe(cell, available, *, prediction=None):
     signals = cell.signals()
-    prediction = float(np.clip(predictor().predict(np.asarray([features(signals)]))[0], 0, 100))
+    if prediction is None:
+        prediction = predict(signals)
     # An observable warning index, not a calibrated failure probability.
     warning = min(1., max(0., signals["deviation_mm"] / POSITION - 1) / 3)
     if signals["alarm_code"]:
