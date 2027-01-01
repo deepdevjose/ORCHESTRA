@@ -4,7 +4,9 @@ let selected = 3
 const robot = i => `A0${i+1}`
 const actions = ['Continue','Inspect','Preventive maintenance','Major service','Urgent maintenance','Pause']
 const row = () => data.robots[selected]
-const alerting = r => !r.busy && r.orchestra_urgency >= 35
+const alerting = r => data.shift ? !!r.ticket && !r.answered && data.shift.slot<r.deadline : !r.busy && r.orchestra_urgency >= 35
+const axis = () => data.shift?'Poll':'Cycle'
+const indexOfFrame = f => f.poll ?? f.cycle
 const queue = () => data.robots.map((r,i)=>alerting(r)?i:-1).filter(i=>i>=0)
 const tone = u => u>=68?'red':u>=35?'amber':'blue'
 const number = n => n.toLocaleString('en-US')
@@ -46,6 +48,7 @@ const channels=[
 function chart(i,kind){
  const spark=kind==='spark', small=kind==='mini'
  const frames=data.frames.map(frame=>frame[i])
+ if(frames.length<2)return '<p>Awaiting samples…</p>'
  const series=spark?[['urgency',100,'#0860ff','Urgency','pts']]:channels.slice(0,small?3:4)
  const w=spark?232:small?305:650, h=spark?61:small?119:226
  const left=spark?32:small?35:56, bottom=h-(spark?7:small?21:42), top=spark?7:12
@@ -54,7 +57,7 @@ function chart(i,kind){
  const y=p=>bottom-p*(bottom-top)/max
  const grid=(x1,y1,x2,y2)=>`<path d="M${x1} ${y1}L${x2} ${y2}" stroke="#dde6f3"/>`
  const label=(x,y,t,anchor='middle')=>`<text x="${x}" y="${y}" text-anchor="${anchor}">${t}</text>`
- let svg=`<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${robot(i)} · ${spark?'Urgency':'Signals as percentage of range'} · cycles ${frames[0].cycle}–${frames.at(-1).cycle}">`
+ let svg=`<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${robot(i)} · ${axis()} ${indexOfFrame(frames[0])}–${indexOfFrame(frames.at(-1))}">`
  const n=spark?2:4
  for(let j=0;j<=n;j++){
    const p=j*max/n
@@ -64,9 +67,9 @@ function chart(i,kind){
    const ticks=Math.min(frames.length-1,small?5:8)
    for(let j=0;j<=ticks;j++){
      const idx=Math.round(j*(frames.length-1)/ticks)
-     svg+=grid(x(idx),top,x(idx),bottom)+label(x(idx),bottom+16,frames[idx].cycle)
+     svg+=grid(x(idx),top,x(idx),bottom)+label(x(idx),bottom+16,indexOfFrame(frames[idx]))
    }
-   if(!small)svg+=label(w/2,h-4,'Cycle   ·   % of signal range')
+   if(!small)svg+=label(w/2,h-4,axis()+'   ·   % of signal range')
  }
  series.forEach(([key,lim,color,title,unit],k)=>{
    const line=frames.map((f,j)=>`${x(j)},${y(f[key]*100/lim)}`).join(' ')
@@ -75,7 +78,7 @@ function chart(i,kind){
  })
  if(!spark)frames.forEach((f,j)=>{
    const width=x(1)-x(0)
-   svg+=`<rect x="${x(j)-width/2}" y="${top}" width="${width}" height="${bottom-top}" fill="transparent"><title>Cycle ${f.cycle} · ${series.map(([key,,color,name,unit])=>name+' '+f[key].toFixed(2)+' '+unit).join(' · ')}</title></rect>`
+   svg+=`<rect x="${x(j)-width/2}" y="${top}" width="${width}" height="${bottom-top}" fill="transparent"><title>${axis()} ${indexOfFrame(f)} · ${series.map(([key,,color,name,unit])=>name+' '+f[key].toFixed(2)+' '+unit).join(' · ')}</title></rect>`
  })
  svg+='</svg>'
  const legend=series.map(([key,lim,color,name,unit],j)=>`<span><i style="color:${color};border-top-style:${j===1?'dashed':'solid'}"></i>${small?['I','V','Wire'][j]:name} (${unit})</span>`).join('')
@@ -85,6 +88,7 @@ function card(r,i){
  const s=r.sensors,u=r.orchestra_urgency,young=r.cohort==='nueva'
  const state=s.alarm_code?'red':r.busy?'amber':r.state==='READY'?'green':'blue'
  const values=[['I (A)',s.current_a.toFixed(1)],['V (V)',s.voltage_v.toFixed(1)],['Wire (m/min)',s.wire_m_min.toFixed(2)],['P (kW)',(s.power_w/1000).toFixed(2)],['Deferred',r.deferred_steps]]
+ if(data.shift)values[4]=['Shift pcs',r.completed+'/'+r.target]
  return `<button class="card ${young?'new':''}" aria-pressed="${i===selected}" data-i="${i}">
  <span class="row"><b>Robot ${robot(i)}</b>${pill(young?'New':'Old',young?'blue':'gray')}
  ${pill(r.state.replace('_',' '),state+' status')}${pill(u>=68?'High':u>=35?'Medium':'Low',tone(u)+' severity')}</span>
@@ -95,15 +99,19 @@ function events(){
  const log=[]
  const add=(cycle,tag,color,i,text)=>{
    if(!$('filter').value||$('filter').value===tag)
-     log.push({cycle, html:`<div class="event"><span>C${cycle}</span>${pill(tag,color)}<span>${robot(i)} · ${text}</span></div>`})
+     log.push({cycle, html:`<div class="event"><span>${axis()[0]}${cycle}</span>${pill(tag,color)}<span>${robot(i)} · ${text}</span></div>`})
  }
  data.frames.forEach((frame,j)=>frame.forEach((r,i)=>{
    const prior=data.frames[j-1]?.[i]
-   if(prior?.state!==r.state)add(r.cycle,'STATE','blue',i,r.state.replace('_',' '))
+   if(prior?.state!==r.state)add(indexOfFrame(r),'STATE','blue',i,r.state.replace('_',' '))
    if(r.urgency>=35 && (!prior||prior.urgency<35||prior.state!==r.state))
-     add(r.cycle,'ALERT',tone(r.urgency),i,'Urgency '+r.urgency.toFixed(1)+' / 100')
+     add(indexOfFrame(r),'ALERT',tone(r.urgency),i,'Urgency '+r.urgency.toFixed(1)+' / 100')
  }))
  for(const e of data.history){
+   if(data.shift){
+     add(e.poll,'REVIEW',e.human?'green':'amber',e.robot,(e.human?actions[e.human.action]:'No response')+' · '+e.status)
+     continue
+   }
    const o=e.outcomes[e.robot]
    add(e.cycle,'REVIEW','green',e.robot,actions[e.action]+' → '+(o.blocked?'Blocked':o.state))
  }
@@ -112,37 +120,48 @@ function events(){
 function metrics(){
  const fleet=data.robots,order=data.context.order
  const pieces=fleet.reduce((a,r)=>a+r.sensors.pieces,0), pct=100*pieces/order
- const downtime=fleet.length*row().cycle-pieces
+ const downtime=data.shift?.downtime ?? fleet.length*row().cycle-pieces
  const used=10-row().available
  const avg=fleet.reduce((a,r)=>a+r.orchestra_urgency,0)/fleet.length
  const tile=(type,label,value,color='',extra='')=>`<section><span class="${color}">${icon(type)}</span><div>${label}<strong class="${color}">${value}</strong>${extra}</div></section>`
  $('kpis').innerHTML=tile('layers','Production',`${number(pieces)} / ${number(order)}`,'',`<div class="row progress">${bar(pct)}${pct.toFixed(1)}%</div>`)
- +tile('clock','Downtime',`${downtime} <small>robot-cycles</small>`)
+ +tile('clock','Downtime',`${downtime} <small>${data.shift?'robot-slots':'robot-cycles'}</small>`)
  +tile('alert','Active alerts',fleet.filter(r=>r.orchestra_urgency>=35).length,'c-red')
  +tile('people','Staff utilization',`${10*used}% <small>(${used} / 10)</small>`)
  +tile('trend','Avg. urgency',avg.toFixed(2),'c-'+tone(avg))
 }
+let formKey
 function review(){
  const r=row(),u=r.orchestra_urgency,s=r.sensors,q=queue()
  $('pending').textContent=q.length+' pending'
  $('name').innerHTML='Robot '+robot(selected)+pill(r.cohort==='nueva'?'New':'Old','gray')
  $('position').textContent=q.includes(selected)?`${q.indexOf(selected)+1} / ${q.length}`:`${selected+1} / 6`
- const title=r.busy?'Service in progress':s.alarm_code?'Alarm '+s.alarm_code:alerting(r)?'Maintenance review requested':'Routine monitoring'
- const evidence=r.busy?`${r.busy} cycle(s) remaining. Select another robot to advance.`:
+ const title=r.busy?'Service in progress':s.alarm_code?'Alarm '+s.alarm_code:r.prediction_error?'Prediction error':alerting(r)?'Maintenance review requested':'Routine monitoring'
+ const evidence=r.busy?`${r.busy} service step(s) remaining.`:
  `TCP deviation ${s.deviation_mm.toFixed(3)} mm · Load ${(r.production_load*100).toFixed(1)}% · ${r.deferred_steps} deferred steps.`
  $('notice').className='notice '+tone(u)
  $('notice').innerHTML=icon(alerting(r)?'alert':'info')+`<div><h3>${title}</h3><p>${evidence}</p></div>`
  $('mini').innerHTML=chart(selected,'mini')
- $('tags').innerHTML=pill(r.state.replace('_',' '),s.alarm_code?'red':'blue')+pill('Cycle '+r.cycle,'gray')+pill(`XGBoost ${r.predicted_urgency.toFixed(1)}`,tone(u))
+ $('tags').innerHTML=pill(r.state.replace('_',' '),s.alarm_code?'red':'blue')+pill('Cycle '+r.cycle,'gray')+pill(`XGBoost ${r.predicted_urgency?.toFixed(1)??'—'}`,tone(u))
  const recommended=r.busy?'Wait until service ends':actions[r.recommended_action]+` · ${r.recommended_staff} staff`
  $('advice').innerHTML=`<h3>${icon('star')}Orchestra recommendation</h3><p>${recommended}. ${s.alarm_code?'Only major or urgent service clears a latched alarm.':'Review the signals and production order before applying.'}</p>
  <div class="row">Urgency <b>${u.toFixed(1)} / 100</b>${bar(u)}</div>`
  $('free').textContent=r.available+' / 10'
+ if(data.shift){
+   const left=r.deadline-data.shift.slot
+   $('queueInfo').textContent=r.answered?'Response queued for next slot':r.ticket?
+     'Review open · '+Math.max(0,left)+' slots left · Production continues':
+     r.prediction_error?'Forecast failed · '+r.prediction_error:r.predicting?'Predicting…':
+     r.forecast_piece!=null?'Last forecast at order piece '+r.forecast_piece:'No forecast yet · Observable warning only'
+   const key=selected+'-'+r.ticket+'-'+r.answered+'-'+alerting(r)
+   if(formKey===key)return
+   formKey=key
+ }
  $('decision').reset()
  $('count').textContent='0 / 300'
  $('error').textContent=''
- $('send').disabled=!!r.busy
- $('decision').querySelector('fieldset').disabled=!!r.busy
+ const disabled=data.shift?!alerting(r):!!r.busy
+ for(const input of $('decision').elements)input.disabled=disabled
  $('staff').min=0
  $('staff').max=10
  $('choices').innerHTML=[0,1,2,4,3,5].map(i=>`<label class="choice a${i}">
@@ -162,7 +181,16 @@ function render(){
  $('fleet').innerHTML=robots.map(card).join('')
  $('robot').innerHTML=robots.map((r,i)=>`<option value="${i}">Robot: ${robot(i)}</option>`).join('')
  $('robot').value=selected
- $('period').textContent='— last '+data.frames.length+' cycles'
+ $('period').textContent='— last '+data.frames.length+(data.shift?' polls':' cycles')
+ if(data.shift){
+   const sh=data.shift, cfg=sh.timing
+   $('shift').hidden=false
+   $('start').hidden=sh.status!=='ready'
+   $('live').textContent=sh.status.toUpperCase()+' · '+c.participant
+   $('shiftName').textContent='Cycle '+sh.cycle+' · '+sh.name
+   $('quota').textContent=robots.reduce((n,r)=>n+r.completed,0)+' / '+sh.target+' pieces'
+   $('sampling').textContent=cfg.poll_ms+' ms · '+cfg.polls+' polls per piece · '+(cfg.adaptive?'Adaptive ≤ ':'Every ')+cfg.interval+' pcs · '+sh.failures+' faults'
+ }
  $('chart').innerHTML=chart(selected,'main')
  events()
  metrics()
@@ -196,8 +224,9 @@ $('choices').onchange=e=>{
 $('reason').oninput=e=>$('count').textContent=e.target.value.length+' / 300'
 $('decision').onsubmit=async e=>{
  e.preventDefault()
- const body={cycle:row().cycle,robot:selected,action:+new FormData(e.target).get('action'),staff:+$('staff').value,
+ const body={cycle:row().cycle,ticket:row().ticket,robot:selected,action:+new FormData(e.target).get('action'),staff:+$('staff').value,
  human_urgency_score:+$('score').value,confidence:+$('confidence').value,consent:$('consent').checked,rationale:$('reason').value}
+ revision++
  document.body.inert=true
  try{
    const res=await fetch('/decide',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
@@ -205,6 +234,7 @@ $('decision').onsubmit=async e=>{
    if(!res.ok)throw Error(result.error)
    data=result
    render()
+   if(data.shift)return
    const outcome=data.history.at(-1).outcomes[body.robot]
    $('error').textContent=outcome.blocked?'Decision logged. Action blocked by staffing or alarm.':''
  }catch(error){$('error').textContent=error.message}
@@ -229,6 +259,16 @@ $('inspect').onclick=$('signals').onclick=()=>{
  <dl>${Object.entries(data.labels).map(([k,label])=>`<div><dt>${label}</dt><dd>${+r.sensors[k].toFixed(3)}</dd></div>`).join('')}</dl>`)
 }
 $('sessions').onclick=()=>{
+ if(data.shift){
+   show('Recent reviews · '+data.context.participant,'<p>Completed reviews include timeouts, blocked actions and superseded requests.</p>')
+   for(const e of [...data.history].reverse()){
+     const h=e.human, o=e.outcome, item=document.createElement('section')
+     const response=h?actions[h.action]+' · Urgency '+h.human_urgency_score+' · Confidence '+h.confidence+'% · '+h.rationale:'No response · '+e.source
+     item.textContent=`Cycle ${e.cycle} · Poll ${e.poll} · ${robot(e.robot)} · Recommended ${actions[e.recommended]} · ${response} · ${e.status} · Executed ${actions[o.executed_action]??'—'} · ${o.state} · ${o.pieces} pieces`
+     $('content').append(item)
+   }
+   return
+ }
  show('Recent reviews · '+data.context.participant,'<p>Up to 64 local decisions. Each review advances the fleet by one cycle.</p>')
  if(!data.history.length)$('content').insertAdjacentHTML('beforeend','<section>No decisions recorded yet.</section>')
  for(const e of [...data.history].reverse()){
@@ -247,7 +287,26 @@ $('operator').onclick=$('audit').onclick=()=>show('Session settings',`<p>${data.
 $('experiment').onclick=()=>show('Arc-v2 sensitivity',`<p>This session uses the default synthetic arc-v2 controller. The offline PPO study uses empirical windows, a mechanistic hypothesis and four stress levels.</p>
  <p>Find comparative metrics and confidence intervals in results/arc_v2_sensitivity/README.md. The study excludes human decisions. No profile has been physically validated.</p>`)
 $('docs').onclick=$('help').onclick=()=>show('Review guide',`<p>Local synthetic simulation. No hardware control. Select a robot to see its signals, history and Orchestra recommendation. Fleet opens all 17 signals.</p>
- <p>Urgency is the larger of XGBoost and the observable warning score, on a 0–100 scale. Medium starts at 35 and High at 68. The queue lists non-busy robots at 35 or above.</p>
+ <p>Urgency is the larger of the latest available XGBoost estimate and the observable warning score, on a 0–100 scale. Medium starts at 35 and High at 68. In shift mode the queue lists open requests from forecasts or alarms.</p>
  <p>Charts use % of range. 100% corresponds to 510 A, 51 V, 25.5 m/min or 100 urgency points. Hover for units. Power approximates voltage × current. Downtime includes startup.</p>
- <p>Choose one action and enter your urgency and confidence. Review takes priority for this cycle. Other robots follow recommendations subject to available staff. See Sessions for execution and outcomes. Use anonymous notes only.</p>`)
+ <p>${data.shift?'Start order runs two shifts by quota, day 60% and night 40%. The plant runs while you review. Answer an open ticket before expiry. At the next boundary your action takes priority. On timeout the original recommendation is attempted. A new fault or completed quota supersedes a pending ticket.':'Choose one action and enter your urgency and confidence. Review takes priority for this cycle. Other robots follow recommendations subject to available staff.'} See Sessions for outcomes. Use anonymous notes only.</p>`)
+let revision=0, refreshing=false
+async function refresh(start=false){
+ if(!start && (refreshing || document.body.inert || data.shift.status==='complete'))return
+ const id=++revision
+ refreshing=true
+ try{
+   const res=await fetch(start?'/start':'/state',start?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{})
+   const state=await res.json()
+   if(id!==revision)return
+   if(!res.ok)throw Error(state.error)
+   data=state
+   render()
+ }catch(error){$('live').textContent='OFFLINE';$('error').textContent=error.message}
+ finally{refreshing=false}
+}
+if(data.shift){
+ $('start').onclick=()=>refresh(true)
+ setInterval(()=>refresh(),500)
+}
 render()

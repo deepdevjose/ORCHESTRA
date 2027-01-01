@@ -51,6 +51,30 @@ def test_http_roundtrip(tmp_path):
             http.shutdown()
             thread.join()
 
+
+def test_http_start_production_without_browser_or_operator(tmp_path):
+    from .shifts import ShiftFleet, Timing
+
+    fleet = ShiftFleet(tmp_path, "P05", order=50, timing=Timing(polls=2, poll_ms=5, response_slots=2),
+                       infer=lambda s: 0.)
+    with server(fleet, 0) as http:
+        thread = Thread(target=http.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{http.server_port}"
+            assert json.load(urlopen(url+"/state", timeout=5))["shift"]["status"] == "ready"
+            request = Request(url+"/start", b"{}", {"Content-Type":"application/json"})
+            assert json.load(urlopen(request, timeout=5))["shift"]["status"] == "running"
+            fleet.thread.join(timeout=5)
+            view = json.load(urlopen(url+"/state", timeout=5))
+            assert view["shift"]["status"] == "complete"
+            assert view["shift"]["cycle"] == 2
+            assert sum(r["sensors"]["pieces"] for r in view["robots"]) == 50
+        finally:
+            http.shutdown()
+            thread.join()
+            fleet.close()
+
 def test_review_changes_policy_input(tmp_path):
     from .replay import evaluate
 

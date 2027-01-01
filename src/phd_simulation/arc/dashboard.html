@@ -23,6 +23,10 @@
   <button id="experiment"><i data-icon="flask"></i>Experiments</button>
   <button id="sessions"><i data-icon="calendar"></i>Sessions</button>
   <button id="docs"><i data-icon="book"></i>Documentation</button>
+  <section id="shift" hidden>
+    <b id="shiftName"></b><p id="quota"></p><p id="sampling"></p>
+    <button id="start">Start order</button>
+  </section>
 </nav>
 <main>
   <div class="intro row">
@@ -51,7 +55,7 @@
 <aside>
   <div class="queue">
     <div class="row"><h2>Human review queue</h2><b class="pill blue" id="pending"></b></div>
-    <p>Review alerts, evidence and maintenance decisions</p>
+    <p id="queueInfo">Review alerts, evidence and maintenance decisions</p>
   </div>
   <div class="details">
     <div class="row">

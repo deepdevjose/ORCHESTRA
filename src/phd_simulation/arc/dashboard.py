@@ -1,4 +1,4 @@
-"""Local, single-operator, synchronous fleet review. No hardware commands."""
+"""Local single-operator shift dashboard and historical step-mode replay."""
 import argparse
 import copy
 import json
@@ -153,9 +153,15 @@ def server(fleet, port):
         def do_POST(self):
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if self.path != "/decide" or self.headers.get_content_type() != "application/json" or not 0 < size <= 2048:
+                if self.headers.get_content_type() != "application/json" or not 0 < size <= 4096:
                     raise ValueError("Solicitud inválida")
-                fleet.decide(json.loads(self.rfile.read(size)))
+                payload = json.loads(self.rfile.read(size))
+                if self.path == "/start" and hasattr(fleet, "start"):
+                    fleet.start()
+                elif self.path == "/decide":
+                    fleet.decide(payload)
+                else:
+                    raise ValueError("Solicitud inválida")
             except ValueError as exc:
                 self.reply(400, json.dumps(dict(error=str(exc))).encode())
                 return
@@ -168,18 +174,36 @@ def server(fleet, port):
 
 
 if __name__ == "__main__":
+    from .shifts import ShiftFleet, Timing
     parser = argparse.ArgumentParser()
     parser.add_argument("--participant", required=True)
     parser.add_argument("--folder", type=Path, default=Path("data/arc_sessions") / VERSION)
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--order", type=int, default=5000)
     parser.add_argument("--audit", action="store_true")
+    parser.add_argument("--step-mode", action="store_true", help="Historical operator-paced pilot")
+    parser.add_argument("--predict-every", type=int, default=5)
+    parser.add_argument("--adaptive", action="store_true")
+    parser.add_argument("--poll-ms", type=int, default=250)
+    parser.add_argument("--polls-per-piece", type=int, default=5)
+    parser.add_argument("--response-slots", type=int, default=16)
+    parser.add_argument("--new-weight", type=int, default=2)
     parser.add_argument("--ppo", type=Path, help="Trusted local arc model for paired shadow inference")
     args = parser.parse_args()
     model = None
     if args.ppo:
         model = load_model(args.ppo)
-    fleet = Fleet(args.folder, args.participant, order=args.order, audit=args.audit, model=model)
-    with server(fleet, args.port) as http:
-        print(f"http://127.0.0.1:{http.server_port}", flush=True)
-        http.serve_forever()
+    options = dict(order=args.order, audit=args.audit, model=model)
+    if args.step_mode:
+        fleet = Fleet(args.folder, args.participant, **options)
+    else:
+        timing = Timing(args.predict_every, args.adaptive, args.polls_per_piece,
+                        args.poll_ms, args.response_slots, args.new_weight)
+        fleet = ShiftFleet(args.folder, args.participant, timing=timing, **options)
+    try:
+        with server(fleet, args.port) as http:
+            print(f"http://127.0.0.1:{http.server_port} · {fleet.path}", flush=True)
+            http.serve_forever()
+    finally:
+        if not args.step_mode:
+            fleet.close()
