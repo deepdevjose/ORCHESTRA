@@ -25,6 +25,8 @@
   <button id="docs"><i data-icon="book"></i>Documentation</button>
   <section id="shift" hidden>
     <b id="shiftName"></b><p id="quota"></p><p id="sampling"></p>
+    <b id="shiftTime"></b>
+    <p id="recordNotice" hidden>Starting records robot states and your decisions locally for this session.</p>
     <button id="start">Start order</button>
   </section>
 </nav>
@@ -71,7 +73,7 @@
   </div>
   <form id="decision">
     <fieldset><legend>Your decision (Human-in-the-loop)</legend><div id="choices"></div></fieldset>
-    <div class="inputs">
+    <div id="manualFields"><div class="inputs">
       <label>Urgency / 100<input required id="score" type="number" min="0" max="100"></label>
       <label>Confidence %<input required id="confidence" type="number" min="0" max="100"></label>
       <label>Staff requested<input required id="staff" type="number" min="0" max="10"></label>
@@ -79,8 +81,13 @@
     <label>Expert rationale<textarea id="reason" maxlength="300" placeholder="Provide the reason for your decision, observed evidence or maintenance plan."></textarea></label>
     <div class="row agree"><label><input id="consent" type="checkbox" required> I agree to log my review and fleet state locally.</label>
       <output id="count">0 / 300</output></div>
-    <div role="alert" id="error"></div>
     <button id="send">Apply decision</button>
+    </div>
+    <div id="quickInfo" hidden>
+      <p>One click submits your action. Robot urgency, time and staff are recorded automatically.</p>
+      <div id="receipt" role="status"></div>
+    </div>
+    <div role="alert" id="error"></div>
   </form>
 </aside>
 <dialog aria-labelledby="title">

@@ -181,16 +181,20 @@ primera entrada de PPO. Los probes no se usan para entrenar.
 Desde la raíz del repositorio, ejecutar
 
 ```bash
-python3 -m src.phd_simulation.arc.dashboard --participant P01 --order 5000
+python3 -m src.phd_simulation.arc.dashboard --participant P01 --order 500
 ```
 
-Abrir http://127.0.0.1:8766 y pulsar **Start order** una vez. El reloj
+Abrir http://127.0.0.1:8766 y pulsar **Agree & start** una vez para aceptar
+el registro local de la sesión y comenzar la orden. El reloj
 corre en el servidor y sigue aunque se cierre el navegador. Recargar la
 página permite ver la misma ejecución mientras el proceso sigue activo.
 No hay que aprobar cada pieza. **Human Review** selecciona una solicitud
-pendiente. Elegir la acción, indicar urgencia, confianza y dotación, aceptar
-el registro local y pulsar **Apply decision**. **Sessions** muestra los
-últimos 64 cierres con y sin respuesta. Evitar datos personales.
+pendiente. También se puede elegir la tarjeta del robot con aviso abierto.
+**Un clic en la acción envía la decisión.** El panel muestra un recibo
+con robot, acción, urgencia y hora UTC. **Sessions** muestra los últimos
+64 cierres con y sin respuesta. El personal se asigna automáticamente
+según STAFF (0 continuar, 1 inspección, 2 preventivo o mayor, 3 urgente,
+0 pausa). No se pide confianza ni una valoración humana de urgencia.
 
 ### Cuotas y tiempo
 
@@ -199,10 +203,20 @@ empieza automáticamente y termina al completar las nocturnas. Se redondea
 el 60 % a la pieza más cercana y se asigna el resto a la noche. Se reparten
 cuotas enteras por restos mayores, con desempate estable por robot.
 
-| Turno de ejemplo | A01 | A02 | A03 | A04 | A05 | A06 | Total |
+El valor inicial es 500 piezas y el objetivo es 10 minutos por turno,
+20 en total. Se puede cambiar con `--order` y `--shift-minutes`.
+El reloj monotónico reparte el tiempo restante entre las lecturas de la
+máquina con más piezas pendientes. La recuperación de retrasos se limita
+al doble de la velocidad nominal, con un mínimo de 10 ms entre muestras.
+Se conserva la cuota aunque el turno pase del tiempo objetivo. La pantalla
+indica tiempo restante o extra. Los pedidos grandes y los bloqueos prolongados
+pueden alargar mucho la sesión. Estos tiempos sirven para una demostración,
+sin equivalencia industrial validada.
+
+| Turno predeterminado | A01 | A02 | A03 | A04 | A05 | A06 | Total |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Día | 667 | 667 | 667 | 333 | 333 | 333 | 3000 |
-| Noche | 445 | 445 | 444 | 222 | 222 | 222 | 2000 |
+| Día | 67 | 67 | 67 | 33 | 33 | 33 | 300 |
+| Noche | 45 | 45 | 44 | 22 | 22 | 22 | 200 |
 
 El peso de máquina nueva por defecto es 2 y el de vieja es 1. El parámetro
 `--new-weight` acepta enteros desde 2. En pedidos pequeños puede haber
@@ -212,13 +226,14 @@ al ocurrir un fallo. Los intentos fallidos no cuentan como piezas.
 
 * **Polling** se realiza durante cada intento de fabricación aunque no se
   solicite una predicción. Por defecto se leen las 17 señales cinco veces
-  con intervalo nominal de 250 ms. Se guarda una muestra por lectura activa.
+  por pieza con intervalo ajustado al turno. Se guarda una muestra por lectura activa.
   Cell mantiene las señales durante el paso y actualiza la dinámica una vez
   al concluirlo. Las repeticiones no aportan observaciones independientes.
   El gráfico conserva los últimos 64 instantes del reloj, incluido reposo.
 * **Paso de producción** (slot) permite una pieza por robot como máximo.
-  La duración nominal es `--poll-ms` × `--polls-per-piece` (mínimo dos
-  lecturas). Los tiempos son del reloj de demostración. Los servicios usan
+  Para volver al intervalo fijo se puede usar `--poll-ms 250` en lugar
+  de `--shift-minutes`. En ese caso cada paso dura nominalmente el intervalo
+  por `--polls-per-piece` (mínimo dos lecturas). Los servicios usan
   los pasos de Cell. El downtime suma pasos improductivos de robots aún
   asignados, incluida preparación. Se excluye la espera tras cumplir la cuota.
 * **Predicción** se solicita al terminar cada N piezas correctas por robot,
@@ -233,7 +248,8 @@ al ocurrir un fallo. Los intentos fallidos no cuentan como piezas.
   o al aparecer una alarma. Cada solicitud conserva su recomendación inicial
   mientras las mediciones siguen actualizándose. La respuesta se vincula por
   identificador, robot y turno. Se atiende primero al humano en el siguiente
-  límite de paso. Si vence `--response-slots` (16 por defecto, unos 20 s),
+  límite de paso. Si vence el aviso (60 segundos de reloj por defecto,
+  ajustables con `--response-seconds` o por pasos con `--response-slots`),
   se intenta la recomendación original. Una alarma enclavada impide producir
   en ese robot hasta servicio mayor o urgente. El resto de la planta sigue.
   La falta de personal puede bloquear una acción. Una alarma nueva o fin
@@ -248,14 +264,22 @@ python3 -m src.phd_simulation.arc.dashboard --participant P03 --order 500 --adap
 ```
 
 El registro de cada arranque queda en
-`data/arc_sessions/arc-v2/shifts/Pxx-<id>.jsonl`. Conserva configuración,
+`data/arc_sessions/arc-v2/shifts/Pxx-<id>.jsonl`. El esquema arc-v2.shifts.2 conserva configuración,
 cuotas, tiempos UTC, ciclo, paso y lectura. Los eventos prediction_* registran
 solicitudes, descartes y errores. review_open, review_answer y review_closed
-identifican observación, decisión y desenlace. El campo responded distingue
+identifican observación, decisión y desenlace. En review_answer, decision
+es el índice de acción. human.clicked_at y human.displayed_urgency proceden
+del navegador. human.timestamp y human.robot_urgency registran la recepción
+y la urgencia Orchestra exacta del servidor en ese instante. review_dispatch
+vuelve a tomar la urgencia al enviar la acción al simulador. La urgencia
+es contexto de la decisión y no se usa como etiqueta aportada por el experto.
+El campo responded distingue
 respuesta y silencio. source identifica human, timeout o superseded. Los pasos
 de servicio conservan el identificador hasta service_complete. Si se carga
-un checkpoint compatible con --ppo, shadow registra la comparación sobre el
-estado al responder. No se reentrena PPO. El cierre del servidor interrumpe
+un checkpoint compatible con --ppo, shadow registra una predicción PPO
+sobre el estado al responder y la acción humana. La comparación con/sin
+urgencia humana se conserva sólo en el piloto histórico.
+No se reentrena PPO. El cierre del servidor interrumpe
 el pedido. Cada reinicio crea otro registro, sin reanudar el anterior.
 
 ### Piloto histórico paso a paso

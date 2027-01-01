@@ -4,6 +4,13 @@
 #shift{padding:.7rem;margin:.6rem .1rem;font-size:.92rem;min-width:9rem}
 #start{background:#034abc;color:white;justify-content:center;margin-top:.55rem;padding:.6rem}
 #shift p{margin-top:.45rem}
+#shiftTime{display:block;margin-top:.65rem;color:#0049ad;font-variant-numeric:tabular-nums}
+#manualFields{display:grid;gap:.45rem}
+#decision button.choice{min-height:4.1rem;text-align:left;justify-content:start;font-size:1rem}
+#decision button.choice:disabled{cursor:default;opacity:.5}
+#decision button.choice:enabled:hover{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+#quickInfo{padding:.8rem;border-radius:.6rem;background:#edf5ff}
+#receipt:not(:empty){font-weight:700;color:#00449b;margin-top:.45rem}
 @media(max-width:1250px){nav:has(#shift:not([hidden])){flex-wrap:wrap}nav:has(#shift:not([hidden]))>button{width:auto}#shift:not([hidden]){display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;flex-basis:100%}#shift p,#start{margin:0}#start{width:auto}}
 :root{--ink:#061a44;--muted:#405579;--line:#d3dff0;--blue:#034abc;--bright:#0860ff;--gap:1vw;
  font:clamp(12px,.86vw,16px)/1.28 "Inter","Arial",sans-serif;color:var(--ink)}

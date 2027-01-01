@@ -4,7 +4,12 @@ let selected = 3
 const robot = i => `A0${i+1}`
 const actions = ['Continue','Inspect','Preventive maintenance','Major service','Urgent maintenance','Pause']
 const row = () => data.robots[selected]
-const alerting = r => data.shift ? !!r.ticket && !r.answered && data.shift.slot<r.deadline : !r.busy && r.orchestra_urgency >= 35
+const quick=!!data.shift?.quick
+const alerting = r => data.shift ? !!r.ticket && !r.answered && (quick?r.review_left>0:data.shift.slot<r.deadline) : !r.busy && r.orchestra_urgency >= 35
+function duration(seconds){
+ const n=Math.max(0,Math.ceil(seconds))
+ return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
+}
 const axis = () => data.shift?'Poll':'Cycle'
 const indexOfFrame = f => f.poll ?? f.cycle
 const queue = () => data.robots.map((r,i)=>alerting(r)?i:-1).filter(i=>i>=0)
@@ -148,9 +153,10 @@ function review(){
  <div class="row">Urgency <b>${u.toFixed(1)} / 100</b>${bar(u)}</div>`
  $('free').textContent=r.available+' / 10'
  if(data.shift){
-   const left=r.deadline-data.shift.slot
+   const left=quick?r.review_left:r.deadline-data.shift.slot
+   const windowLeft=quick && !data.shift.timing.response_slots?duration(left):Math.max(0,left)+' slots'
    $('queueInfo').textContent=r.answered?'Response queued for next slot':r.ticket?
-     'Review open · '+Math.max(0,left)+' slots left · Production continues':
+     'Review open · '+windowLeft+' left · Production continues':
      r.prediction_error?'Forecast failed · '+r.prediction_error:r.predicting?'Predicting…':
      r.forecast_piece!=null?'Last forecast at order piece '+r.forecast_piece:'No forecast yet · Observable warning only'
    const key=selected+'-'+r.ticket+'-'+r.answered+'-'+alerting(r)
@@ -161,6 +167,17 @@ function review(){
  $('count').textContent='0 / 300'
  $('error').textContent=''
  const disabled=data.shift?!alerting(r):!!r.busy
+ if(quick){
+   $('manualFields').hidden=true
+   $('manualFields').querySelectorAll('input,textarea,button').forEach(el=>el.disabled=true)
+   $('quickInfo').hidden=false
+   $('decision').querySelector('fieldset').disabled=disabled
+   $('decision').querySelector('legend').textContent='Choose action · '+robot(selected)
+   $('choices').innerHTML=[0,1,2,4,3,5].map(i=>`<button type="submit" value="${i}" class="choice a${i}">
+     ${icon(['play','search','wrench','wrench','alert','pause'][i])}
+     <span><b>${actions[i]}</b><small>${data.staff[i]+' staff'}</small></span></button>`).join('')
+   return
+ }
  for(const input of $('decision').elements)input.disabled=disabled
  $('staff').min=0
  $('staff').max=10
@@ -178,8 +195,13 @@ function render(){
  const young=robots.filter(r=>r.cohort==='nueva').length
  $('new').textContent=`New robot (${young})`
  $('old').textContent=`Old robot (${robots.length-young})`
- $('fleet').innerHTML=robots.map(card).join('')
- $('robot').innerHTML=robots.map((r,i)=>`<option value="${i}">Robot: ${robot(i)}</option>`).join('')
+ const cards=robots.map(card).join('')
+ if($('fleet').dataset.poll!==String(data.shift?.poll) || $('fleet').dataset.selected!==String(selected) || !quick){
+   $('fleet').innerHTML=cards
+   $('fleet').dataset.poll=data.shift?.poll
+   $('fleet').dataset.selected=selected
+ }
+ if(!$('robot').options.length)$('robot').innerHTML=robots.map((r,i)=>`<option value="${i}">Robot: ${robot(i)}</option>`).join('')
  $('robot').value=selected
  $('period').textContent='— last '+data.frames.length+(data.shift?' polls':' cycles')
  if(data.shift){
@@ -190,6 +212,13 @@ function render(){
    $('shiftName').textContent='Cycle '+sh.cycle+' · '+sh.name
    $('quota').textContent=robots.reduce((n,r)=>n+r.completed,0)+' / '+sh.target+' pieces'
    $('sampling').textContent=cfg.poll_ms+' ms · '+cfg.polls+' polls per piece · '+(cfg.adaptive?'Adaptive ≤ ':'Every ')+cfg.interval+' pcs · '+sh.failures+' faults'
+   if(quick){
+     $('start').textContent='Agree & start'
+     $('recordNotice').hidden=sh.status!=='ready'
+     $('sampling').textContent=cfg.polls+' polls per piece · '+(cfg.adaptive?'Adaptive ≤ ':'Every ')+cfg.interval+' pcs · '+sh.failures+' faults'
+     $('shiftTime').textContent=cfg.poll_ms || sh.status==='complete'?'Elapsed '+duration(Math.floor(sh.elapsed)):
+       sh.elapsed>cfg.shift_seconds?'Overtime +'+duration(sh.elapsed-cfg.shift_seconds):'Target in '+duration(cfg.shift_seconds-sh.elapsed)
+   }
  }
  $('chart').innerHTML=chart(selected,'main')
  events()
@@ -224,7 +253,10 @@ $('choices').onchange=e=>{
 $('reason').oninput=e=>$('count').textContent=e.target.value.length+' / 300'
 $('decision').onsubmit=async e=>{
  e.preventDefault()
- const body={cycle:row().cycle,ticket:row().ticket,robot:selected,action:+new FormData(e.target).get('action'),staff:+$('staff').value,
+ if(quick && (!e.submitter || !alerting(row()) || document.body.inert))return
+ const body=quick?{cycle:row().cycle,ticket:row().ticket,robot:selected,action:+e.submitter.value,
+ clicked_at:new Date().toISOString(),displayed_urgency:row().orchestra_urgency}:
+ {cycle:row().cycle,ticket:row().ticket,robot:selected,action:+new FormData(e.target).get('action'),staff:+$('staff').value,
  human_urgency_score:+$('score').value,confidence:+$('confidence').value,consent:$('consent').checked,rationale:$('reason').value}
  revision++
  document.body.inert=true
@@ -234,6 +266,10 @@ $('decision').onsubmit=async e=>{
    if(!res.ok)throw Error(result.error)
    data=result
    render()
+   if(quick){
+     const h=result.receipt
+     $('receipt').textContent=`Recorded · ${h.robot_id} · ${actions[h.action]} · Urgency ${h.robot_urgency.toFixed(1)} · ${h.timestamp.slice(11,19)} UTC`
+   }
    if(data.shift)return
    const outcome=data.history.at(-1).outcomes[body.robot]
    $('error').textContent=outcome.blocked?'Decision logged. Action blocked by staffing or alarm.':''
@@ -263,7 +299,7 @@ $('sessions').onclick=()=>{
    show('Recent reviews · '+data.context.participant,'<p>Completed reviews include timeouts, blocked actions and superseded requests.</p>')
    for(const e of [...data.history].reverse()){
      const h=e.human, o=e.outcome, item=document.createElement('section')
-     const response=h?actions[h.action]+' · Urgency '+h.human_urgency_score+' · Confidence '+h.confidence+'% · '+h.rationale:'No response · '+e.source
+     const response=h?actions[h.action]+' · '+h.timestamp.slice(11,19)+' UTC · Robot urgency '+(h.robot_urgency??h.human_urgency_score).toFixed(1):'No response · '+e.source
      item.textContent=`Cycle ${e.cycle} · Poll ${e.poll} · ${robot(e.robot)} · Recommended ${actions[e.recommended]} · ${response} · ${e.status} · Executed ${actions[o.executed_action]??'—'} · ${o.state} · ${o.pieces} pieces`
      $('content').append(item)
    }
@@ -296,7 +332,7 @@ async function refresh(start=false){
  const id=++revision
  refreshing=true
  try{
-   const res=await fetch(start?'/start':'/state',start?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{})
+   const res=await fetch(start?'/start':'/state',start?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:quick})}:{})
    const state=await res.json()
    if(id!==revision)return
    if(!res.ok)throw Error(state.error)
