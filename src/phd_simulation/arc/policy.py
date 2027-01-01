@@ -17,17 +17,25 @@ def features(signals):
     return [signals[key] for key in SIGNALS]
 
 
-@lru_cache(maxsize=1)
-def predictor():
+def training_data(cases):
     x, y = [], []
-    for seed in PREDICTOR_CASES:
+    for seed in cases:
         cell = Cell(seed, bool(seed % 2))
         for _ in range(80):
             x.append(features(cell.signals()))
             y.append(100. if cell.alarm else 100 * cell.risk())
             cell.advance(4 if cell.alarm else 2 if cell.rng.random() < .025 else 0, 10)
-    model = XGBRegressor(n_estimators=45, max_depth=4, learning_rate=.12, n_jobs=1, random_state=7)
-    return model.fit(np.asarray(x), np.asarray(y))
+    return np.asarray(x), np.asarray(y)
+
+
+def fit_regressor(x, y):
+    return XGBRegressor(n_estimators=45, max_depth=4, learning_rate=.12,
+                        n_jobs=1, random_state=7).fit(x, y)
+
+
+@lru_cache(maxsize=1)
+def predictor():
+    return fit_regressor(*training_data(PREDICTOR_CASES))
 
 
 def predict(signals):

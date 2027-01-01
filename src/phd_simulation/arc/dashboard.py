@@ -185,8 +185,15 @@ def server(fleet, port):
 
 if __name__ == "__main__":
     from .shifts import ShiftFleet, Timing
+    from .routing import MODES, Routing
     parser = argparse.ArgumentParser()
     parser.add_argument("--participant", required=True)
+    parser.add_argument("--seed", type=int, default=301, help="Base seed for the six machines")
+    parser.add_argument("--review-mode", choices=(*MODES, "legacy"),
+                        help="Default selective in shift mode. Legacy reproduces the old dashboard.")
+    parser.add_argument("--review-budget", type=float, default=.25, help="Cumulative forecast review cap, 0 to 1")
+    parser.add_argument("--routing-seed", type=int, default=42)
+    parser.add_argument("--allow-manual", action="store_true", help="Allow additional unbudgeted operator requests")
     parser.add_argument("--folder", type=Path, default=Path("data/arc_sessions") / VERSION)
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--order", type=int, help="Default 500 pieces in shift mode, 5000 in step mode")
@@ -208,14 +215,21 @@ if __name__ == "__main__":
     if args.ppo:
         model = load_model(args.ppo)
     pieces = args.order if args.order is not None else (5000 if args.step_mode else 500)
-    options = dict(order=pieces, audit=args.audit, model=model)
+    options = dict(order=pieces, seed=args.seed, audit=args.audit, model=model)
     if args.step_mode:
+        if args.review_mode or args.allow_manual:
+            parser.error("Review routing requires shift mode")
         fleet = Fleet(args.folder, args.participant, **options)
     else:
+        try:
+            routing = None if args.review_mode == "legacy" else Routing(
+                args.review_mode or "selective", args.review_budget, args.routing_seed, args.allow_manual)
+        except ValueError as exc:
+            parser.error(str(exc))
         timing = Timing(args.predict_every, args.adaptive, args.polls_per_piece,
                         args.poll_ms, args.response_slots, args.new_weight,
                         shift_seconds=args.shift_minutes*60, response_seconds=args.response_seconds)
-        fleet = ShiftFleet(args.folder, args.participant, timing=timing, **options)
+        fleet = ShiftFleet(args.folder, args.participant, timing=timing, routing=routing, **options)
     try:
         with server(fleet, args.port) as http:
             print(f"http://127.0.0.1:{http.server_port} · {fleet.path}", flush=True)

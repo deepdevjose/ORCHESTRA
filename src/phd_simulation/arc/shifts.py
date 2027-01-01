@@ -12,6 +12,8 @@ from uuid import uuid4
 
 from .contract import ACTIVE, LABELS
 from .policy import observe, predict, vector
+from .routing import Router
+from .uncertainty import Forecast, estimator
 from .simulation import ACTIONS, STAFF, VERSION, Cell
 from .twin import arm_state
 from ..review import action_from_urgency
@@ -65,10 +67,19 @@ def cadence(timing, warning, last_score, load):
 
 class ShiftFleet:
     def __init__(self, folder, participant, seed=301, order=500, audit=False,
-                 model=None, timing=Timing(), infer=predict, clock=monotonic):
+                 model=None, timing=Timing(), infer=None, clock=monotonic, routing=None):
         if not re.fullmatch("P[0-9]{2,3}", participant) or order < 1 or not 0 <= seed < 9995:
             raise ValueError("Invalid participant, order or seed")
         self.context = dict(version=VERSION, participant=participant, order=order, audit=audit)
+        self.router = Router(routing) if routing else None
+        self.batch = {}
+        if self.router:
+            # Fit before the shift clock starts. Workers only evaluate the fitted models.
+            if infer is None:
+                infer = estimator()
+            self.context.update(routing=asdict(routing))
+        elif infer is None:
+            infer = predict
         self.timing, self.infer, self.model = timing, infer, model
         self.clock = clock
         self.started = self.finished = None
@@ -95,8 +106,12 @@ class ShiftFleet:
         self.path = folder / "shifts" / f"{participant}-{self.run_id}.jsonl"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.log = self.path.open("x", encoding="utf-8", buffering=1)
+        metadata = dict(schema="arc-v2.shifts.2")
+        if self.router:
+            metadata.update(schema="arc-v2.aided.1", estimator=infer.manifest() if hasattr(infer, "manifest")
+                            else {"method": "injected"}, thresholds=[35, 52, 68, 84])
         self.record("order", context=self.context, timing=asdict(timing), seed=seed,
-                    quotas=self.plan, schema="arc-v2.shifts.2")
+                    quotas=self.plan, **metadata)
 
     def elapsed(self):
         if self.started is None:
@@ -138,6 +153,13 @@ class ShiftFleet:
         if last is None:
             r["predicted_urgency"] = None
         ticket = self.tickets[i]
+        if self.router:
+            # An automatic dispatch is never an answerable review.
+            if ticket and ticket.get("automatic"):
+                ticket = None
+            r.update(forecast=last["forecast"] if last else None,
+                     review_evidence=ticket.get("evidence") if ticket else None,
+                     review_reason=ticket["reason"] if ticket else None)
         r.update(cycle=self.cycle, target=self.plan[self.cycle-1][i],
                  completed=c.pieces-self.start_counts[i], forecast_piece=last["piece"] if last else None,
                  predicting=self.pending[i] is not None, prediction_error=self.errors[i],
@@ -159,6 +181,8 @@ class ShiftFleet:
                         actions=ACTIONS, staff=STAFF, history=list(self.history), frames=list(self.frames),
                         shift=dict(cycle=self.cycle, name=("Day","Night")[self.cycle-1], status=self.status,
                                    quick=True, twin=True, elapsed=self.elapsed(),
+                                   routing_counts=dict(eligible=self.router.eligible,
+                                                       requested=self.router.requested) if self.router else None,
                                    target=sum(self.plan[self.cycle-1]), slot=self.slot, poll=self.poll,
                                    downtime=self.downtime, failures=self.failures, timing=asdict(self.timing)))
 
@@ -178,6 +202,8 @@ class ShiftFleet:
             return dict(status=self.status, poll=self.poll, arms=arms)
 
     def manual_token(self, i):
+        if self.router and not self.router.config.allow_manual:
+            return None
         if (self.status == "running" and not self.done(i) and not self.tickets[i]
                 and self.cells[i].state in ACTIVE | {"READY", "IDLE"} and not self.cells[i].remaining
                 and not (self.jobs[i] and self.jobs[i]["ticket"])):
@@ -205,18 +231,35 @@ class ShiftFleet:
         self.pending[i] = None
         piece = row["sensors"]["pieces"]
         try:
-            score = float(future.result())
+            result = future.result()
+            if self.router and not isinstance(result, Forecast):
+                raise ValueError("Missing uncertainty")
+            score = result.score if self.router else float(result)
             if not math.isfinite(score) or not 0 <= score <= 100:
                 raise ValueError("Invalid urgency")
         except Exception as exc:
             self.errors[i] = type(exc).__name__
             self.record("prediction_error", robot=i, piece=piece, error=self.errors[i])
+            if self.router:
+                self.last[i] = None
+                if not self.tickets[i]:
+                    self.automatic(i, 1, "prediction_error")
             return
         self.errors[i] = None
         if self.cells[i].pieces-piece >= self.timing.interval:
             self.record("prediction_stale", robot=i, piece=piece, score=score)
             return
         self.last[i] = dict(score=score, piece=piece)
+        if self.router:
+            evidence = result.evidence(row["warning"]*100)
+            self.last[i]["forecast"] = evidence
+            self.record("prediction", robot=i, piece=piece, **evidence)
+            if self.tickets[i]:
+                self.record("routing_skipped", robot=i, piece=piece, reason="open_ticket",
+                            ticket=self.tickets[i]["id"])
+            else:
+                self.batch[i] = evidence
+            return
         urgency = max(score, row["warning"]*100)
         action = action_from_urgency(urgency)
         self.record("prediction", robot=i, piece=piece, score=score, urgency=urgency, action=action)
@@ -229,7 +272,27 @@ class ShiftFleet:
             future.cancel()
             self.record("prediction_discarded", robot=i, piece=row["sensors"]["pieces"], reason=reason)
         self.pending[i] = self.last[i] = None
+        if self.router and reason in ("alarm", "quota"):
+            self.errors[i] = None
         self.requested_at[i] = self.cells[i].pieces
+
+    def automatic(self, i, action, reason):
+        key = f"{self.run_id}-auto-{self.poll}-{i}"
+        self.tickets[i] = dict(id=key, automatic=True, action=action, reason=reason,
+                               deadline=0, human=None)
+        self.record("automatic_open", robot=i, ticket=key, action=action, reason=reason,
+                    observation=self.row(i))
+
+    def route_batch(self):
+        for i, route in self.router.select(self.batch).items():
+            evidence = self.batch[i]
+            if route["review"]:
+                self.open_review(i, evidence["action"], "prediction")
+            else:
+                self.automatic(i, evidence["action"], route["reason"])
+            self.record("routing", robot=i, piece=self.last[i]["piece"], ticket=self.tickets[i]["id"],
+                        evidence=evidence, **route)
+        self.batch.clear()
 
     def open_review(self, i, action, reason):
         self.review_count += 1
@@ -239,6 +302,8 @@ class ShiftFleet:
             deadline = self.slot + self.timing.response_slots + int(reason == "alarm")
         ticket = dict(id=f"{self.run_id}-{self.review_count}", action=action, reason=reason,
                       deadline=deadline, human=None)
+        if self.router:
+            ticket["evidence"] = self.last[i]["forecast"] if self.last[i] else None
         self.tickets[i] = ticket
         self.record("review_open", robot=i, ticket=ticket.copy(), observation=self.row(i))
 
@@ -263,7 +328,7 @@ class ShiftFleet:
                 self.open_review(i, self.row(i)["recommended_action"], "operator")
                 ticket_id = self.tickets[i]["id"]
             ticket = self.tickets[i]
-            if (self.status != "running" or not ticket or ticket["id"] != ticket_id
+            if (self.status != "running" or not ticket or ticket.get("automatic") or ticket["id"] != ticket_id
                     or payload["cycle"] != self.cycle or self.cells[i].remaining
                     or ticket["human"] is not None or self.time_left(ticket) <= 0):
                 raise ValueError("Review expired or already answered")
@@ -273,6 +338,8 @@ class ShiftFleet:
             human = dict(cycle=self.cycle, robot=i, robot_id=f"A{i+1:02}", action=action,
                          action_name=ACTIONS[action], staff=STAFF[action], timestamp=timestamp,
                          robot_urgency=row["orchestra_urgency"], urgency_source="orchestra")
+            if self.router:
+                human.update(forecast_at_click=row["forecast"], review_reason=ticket["reason"])
             # Keep client click metadata separate from the authoritative server snapshot.
             if clicked is not None:
                 human["clicked_at"] = clicked
@@ -300,7 +367,10 @@ class ShiftFleet:
     def finish(self, i, ticket, status, outcome):
         h = ticket["human"]
         source = "human" if h else "superseded" if status in ("alarm", "quota") else "timeout"
-        self.record("review_closed", robot=i, ticket=ticket["id"], responded=h is not None,
+        if ticket.get("automatic"):
+            source = "automatic"
+        self.record("automatic_closed" if ticket.get("automatic") else "review_closed",
+                    robot=i, ticket=ticket["id"], responded=h is not None,
                     source=source, status=status, recommended=ticket["action"], outcome=outcome, after=self.row(i))
         self.history.append(dict(robot=i, cycle=self.cycle, poll=self.poll, status=status,
                                  source=source, recommended=ticket["action"], human=h, outcome=outcome))
@@ -308,6 +378,8 @@ class ShiftFleet:
     def begin_slot(self):
         for i in range(6):
             self.collect(i)
+        if self.batch:
+            self.route_batch()
         free = self.available()
         def priority(i):
             ticket = self.tickets[i]
@@ -320,7 +392,8 @@ class ShiftFleet:
             action = 0
             requested = 0
             if ticket and (ticket["human"] or self.time_left(ticket) <= 0):
-                self.record("review_dispatch", robot=i, ticket=ticket["id"],
+                self.record("automatic_dispatch" if ticket.get("automatic") else "review_dispatch",
+                            robot=i, ticket=ticket["id"],
                             robot_urgency=self.row(i)["orchestra_urgency"])
                 h = ticket["human"]
                 action = h["action"] if h else ticket["action"]
@@ -368,7 +441,10 @@ class ShiftFleet:
                 if self.done(i):
                     c.state = "IDLE"
             if c.alarm and not c.remaining and self.tickets[i] is None:
-                self.open_review(i, 4, "alarm")
+                if self.router:
+                    self.automatic(i, 4, "alarm")
+                else:
+                    self.open_review(i, 4, "alarm")
             elif out["produced"] and not self.done(i):
                 self.request(i)
         self.slot += 1
