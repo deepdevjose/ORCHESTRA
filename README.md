@@ -1,5 +1,18 @@
 ﻿# ORCHESTRA
 
+## ORCHESTRA-Aided conference experiment
+
+The [laboratory guide](src/phd_simulation/arc/AIDED.md) describes the selective
+review protocol, urgency intervals, automatic and random controls, and paired
+CSV export. To launch a fresh synthetic order from the repository root, run
+
+```bash
+python3 -m src.phd_simulation.arc.dashboard --participant P03 --seed 901 --review-mode selective --port 8769
+```
+
+Open [the local dashboard](http://127.0.0.1:8769). Use a distinct anonymous
+code for each participant. The server records decisions locally.
+
 The [SIASUN arc-welding pilot](src/phd_simulation/arc/README.md) includes a
 six-robot review dashboard, synthetic simulation, auxiliary data profile and
 PPO comparisons. See the [migration audit](docs/audit/siasun.md) for the

@@ -1,5 +1,10 @@
 # SIASUN arc v2 · contrato experimental
 
+**Current dashboard protocol.** The default shift dashboard now runs
+[ORCHESTRA-Aided](AIDED.md). Follow the English laboratory guide for
+selective review, uncertainty estimates and paired comparisons. The earlier
+session protocol documented below is available via `--review-mode legacy`.
+
 **Desde la incorporación de turnos, un ciclo de producción es un turno.**
 El dashboard arranca en [modo turnos](#panel-local). El piloto PPO anterior
 usaba la palabra ciclo para cada paso de decisión. Sus 64 pasos siguen
@@ -181,7 +186,7 @@ primera entrada de PPO. Los probes no se usan para entrenar.
 Desde la raíz del repositorio, ejecutar
 
 ```bash
-python3 -m src.phd_simulation.arc.dashboard --participant P01 --order 500
+python3 -m src.phd_simulation.arc.dashboard --participant P01 --order 500 --review-mode legacy
 ```
 
 Abrir http://127.0.0.1:8766 y pulsar **Agree & start** una vez para aceptar
@@ -315,8 +320,8 @@ Para probar [las cadencias comparadas](../../../results/arc_v2_shifts/README.md)
 usar, por ejemplo, una de estas alternativas en procesos separados
 
 ```bash
-python3 -m src.phd_simulation.arc.dashboard --participant P02 --order 500 --predict-every 5
-python3 -m src.phd_simulation.arc.dashboard --participant P03 --order 500 --adaptive --predict-every 10
+python3 -m src.phd_simulation.arc.dashboard --participant P02 --order 500 --predict-every 5 --review-mode legacy
+python3 -m src.phd_simulation.arc.dashboard --participant P03 --order 500 --adaptive --predict-every 10 --review-mode legacy
 ```
 
 El registro de cada arranque queda en

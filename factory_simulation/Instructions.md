@@ -11,7 +11,7 @@ python3 -m src.phd_simulation.arc.dashboard --participant P01 --order 500 --port
 ```
 
 Open [the dashboard](http://127.0.0.1:8768) and follow the
-[operator guide](../src/phd_simulation/arc/README.md#panel-local).
+[operator guide](../src/phd_simulation/arc/AIDED.md).
 The remainder of this document applies to optional ROS simulation.
 
 ## Follow the dashboard in Gazebo and RViz
