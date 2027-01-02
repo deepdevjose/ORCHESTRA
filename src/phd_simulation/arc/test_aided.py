@@ -5,6 +5,7 @@ from dataclasses import replace
 
 import pytest
 
+from .aided_report import automatic_reference, summarize
 from .policy import PREDICTOR_CASES, predict, vector
 from .routing import Router, Routing
 from .shifts import ShiftFleet, Timing
@@ -139,9 +140,15 @@ def test_complete_shift_accounting(tmp_path, mode):
         assert counts["prediction"] == counts["routing"]+counts["routing_skipped"]
         assert counts["routing"] == f.router.eligible
         assert not counts["review_answer"] and not counts["prediction_error"]
+        order, summary = summarize(f.path)
+        assert summary["downtime"] == f.downtime and summary["failures"] == f.failures
+        assert summary["requested"] == f.router.requested and not summary["answered"]
         if mode=="automatic":
             assert f.router.requested == 0
             assert (f.downtime,f.failures) == (128,1)
+            reference = automatic_reference(order)
+            for key in ("failures", "downtime", "staff_steps", "requested", "urgent"):
+                assert summary[key] == reference[key]
         elif mode=="all":
             assert f.router.requested == f.router.eligible
         else:
@@ -162,5 +169,32 @@ def test_bad_estimate_does_not_become_confident_continue(tmp_path):
         assert f.row(0)["forecast"] is None and f.row(0)["prediction_error"]
         assert f.jobs[0]["action"] == 1
         assert any(e["event"]=="automatic_open" and e["reason"]=="prediction_error" for e in records(f))
+    finally:
+        f.close()
+
+
+def test_report_distinguishes_manual_and_reviewed_orders(tmp_path):
+    now = 0.
+    f = ShiftFleet(tmp_path, "P03", order=80, clock=lambda: now, timing=Timing(interval=2),
+                   routing=Routing("all", allow_manual=True), infer=lambda _: AMBIGUOUS)
+    try:
+        f.start(manual=True, consent=True)
+        with pytest.raises(ValueError, match="incomplete"):
+            summarize(f.path)
+        f.decide(dict(manual=f.manual_token(0), robot=0, cycle=1, action=0))
+        while f.status=="running" and f.poll < 1000:
+            now += f.next_delay()
+            tick(f, 1)
+            for i, ticket in enumerate(f.tickets):
+                if ticket and not ticket.get("automatic") and not ticket["human"]:
+                    f.decide(dict(ticket=ticket["id"], robot=i, cycle=f.cycle, action=0))
+        _, summary = summarize(f.path)
+        assert summary["manual_requests"] == 1 and summary["recording_consent"]
+        assert 0 < summary["executed_answers"] <= summary["answered"] == summary["requested"]
+        assert not summary["timeouts"]
+        bad = tmp_path/"unmatched.jsonl"
+        bad.write_text("\n".join(json.dumps(r) for r in records(f) if r["event"]!="review_answer"))
+        with pytest.raises(ValueError, match="unmatched"):
+            summarize(bad)
     finally:
         f.close()
